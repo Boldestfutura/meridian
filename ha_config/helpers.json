@@ -155,6 +155,20 @@
    "has_time": true
   },
   {
+   "id": "gta_session_end",
+   "name": "GTA session end",
+   "has_date": true,
+   "has_time": true,
+   "icon": "mdi:stop-circle-outline"
+  },
+  {
+   "id": "gta_session_start",
+   "name": "GTA session start",
+   "has_date": true,
+   "has_time": true,
+   "icon": "mdi:play-circle-outline"
+  },
+  {
    "id": "kitchen_air_quality_alert_last_sent",
    "name": "Kitchen Air Quality Alert Last Sent",
    "has_date": true,

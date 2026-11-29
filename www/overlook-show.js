@@ -17,7 +17,7 @@ import { weatherPopup, wxSection, wxPill, wxAlert, wxMorning, WX_CSS } from "./w
 import { detailPopup, detailSection, DETAIL_CSS } from "./detail.js";
 import { MeridianWeather } from "./weather-page.js";
 
-const VERSION = "0.45.3";
+const VERSION = "0.45.4";
 // Two builds come out of this one file (deploy.py): the room screens' full-screen card
 // (overlook-show) and the HACS phone cards (dist/meridian.js, meridian-*). esbuild sets
 // MERIDIAN_BUILD to "show" or "phone"; served as it is, the file registers everything.
@@ -1268,7 +1268,7 @@ class OverlookShow extends LitElement {
     // `count` pills come last and are always shown: a number in its own colour (GTA VI play time)
     const counts = (this._config.status || []).filter((x) => x.count).map((x) => {
       const e = this._st(x.entity);
-      const v = e ? Number(e.state) : NaN;
+      const v = e ? Number(e.state) + this._gameLive(x, e).h : NaN;
       if (!isFinite(v)) return nothing;
       const text = e.attributes.unit_of_measurement === "h"
         ? `${Math.floor(v)}h${Math.round((v % 1) * 60) ? ` ${Math.round((v % 1) * 60)}m` : ""}` : `${Math.round(v)}`;
@@ -1671,6 +1671,24 @@ class OverlookShow extends LitElement {
 
   // play time per day for the last seven days, from the recorder's long-term statistics (the
   // sensor is total_increasing, so a day's "change" is the hours played that day)
+  // Sony's played time only moves after a session ends. While the console plays this game, add
+  // the session so far (session_start, stamped by the "GTA VI session times" automation); after it
+  // ends, keep adding it until Sony's figure changes, so the total never dips in between.
+  // Returns { h: hours to add, playing }.
+  _gameLive(cfg, e) {
+    const none = { h: 0, playing: false };
+    if (!cfg || !e || !cfg.console || !cfg.session_start) return none;
+    const ts = (id) => { const s = this._st(id); return s && s.attributes.timestamp ? s.attributes.timestamp * 1000 : null; };
+    const start = ts(cfg.session_start), end = cfg.session_end ? ts(cfg.session_end) : null;
+    if (!start) return none;
+    const ps = this._st(cfg.console), now = (this._now || new Date()).getTime();
+    const playing = !!ps && ps.state === "playing" && ps.attributes.media_title === e.attributes.title;
+    if (playing) return { h: Math.max(0, now - start) / 3600000, playing };
+    const synced = new Date(e.last_changed).getTime();
+    if (end && end > start && synced < end) return { h: (end - start) / 3600000, playing };
+    return none;
+  }
+
   async _loadGame(id) {
     const d0 = new Date(); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() - 6);
     try {
@@ -1694,13 +1712,16 @@ class OverlookShow extends LitElement {
     if (!e) return nothing;
     const a = e.attributes, col = s.color || "var(--accent)";
     const hm = (h) => { const m = Math.round(h * 60); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`; };
-    const total = Number(e.state) || 0;
-    const days = (this._game || {})[s.entity] || [];
+    const live = this._gameLive(s, e);
+    const total = (Number(e.state) || 0) + live.h;
+    // today's bar and this week take the live session too
+    const days = ((this._game || {})[s.entity] || []).map((x, i, all) => (i === all.length - 1 && live.h ? { d: x.d, h: x.h + live.h } : x));
     // Monday starts the week
     const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
     const week = days.filter((x) => x.d >= mon).reduce((n, x) => n + x.h, 0);
     const last = a.last_played ? new Date(a.last_played) : null;
     const lastTxt = (() => {
+      if (live.playing) return "now";
       if (!last || isNaN(last)) return "Not played yet";
       const today = new Date(); today.setHours(0, 0, 0, 0);
       const ago = Math.round((today - new Date(last).setHours(0, 0, 0, 0)) / 86400000);
@@ -1716,7 +1737,7 @@ class OverlookShow extends LitElement {
       <div class="gm" style="--gm:${col}">
         <div class="gm-hero">
           ${a.image ? html`<img class="gm-art" src=${a.image} alt="">` : nothing}
-          <div class="gm-total"><b>${hm(total)}</b><span>played in total</span><small>Last played ${lastTxt}</small></div>
+          <div class="gm-total"><b>${hm(total)}</b><span>played in total</span><small>${live.playing ? "Playing now" : `Last played ${lastTxt}`}</small></div>
         </div>
         <div class="gm-stats">
           <div><small>This week</small><b>${hm(week)}</b><span>of ${hm(total)}</span></div>

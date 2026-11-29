@@ -5921,7 +5921,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.45.3";
+var VERSION = "0.45.4";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
@@ -7353,7 +7353,7 @@ var OverlookShow = class extends dt {
     });
     const counts = (this._config.status || []).filter((x3) => x3.count).map((x3) => {
       const e2 = this._st(x3.entity);
-      const v2 = e2 ? Number(e2.state) : NaN;
+      const v2 = e2 ? Number(e2.state) + this._gameLive(x3, e2).h : NaN;
       if (!isFinite(v2)) return J;
       const text = e2.attributes.unit_of_measurement === "h" ? `${Math.floor(v2)}h${Math.round(v2 % 1 * 60) ? ` ${Math.round(v2 % 1 * 60)}m` : ""}` : `${Math.round(v2)}`;
       return Z`
@@ -7824,6 +7824,26 @@ var OverlookShow = class extends dt {
   }
   // play time per day for the last seven days, from the recorder's long-term statistics (the
   // sensor is total_increasing, so a day's "change" is the hours played that day)
+  // Sony's played time only moves after a session ends. While the console plays this game, add
+  // the session so far (session_start, stamped by the "GTA VI session times" automation); after it
+  // ends, keep adding it until Sony's figure changes, so the total never dips in between.
+  // Returns { h: hours to add, playing }.
+  _gameLive(cfg, e2) {
+    const none = { h: 0, playing: false };
+    if (!cfg || !e2 || !cfg.console || !cfg.session_start) return none;
+    const ts = (id) => {
+      const s2 = this._st(id);
+      return s2 && s2.attributes.timestamp ? s2.attributes.timestamp * 1e3 : null;
+    };
+    const start = ts(cfg.session_start), end = cfg.session_end ? ts(cfg.session_end) : null;
+    if (!start) return none;
+    const ps2 = this._st(cfg.console), now = (this._now || /* @__PURE__ */ new Date()).getTime();
+    const playing = !!ps2 && ps2.state === "playing" && ps2.attributes.media_title === e2.attributes.title;
+    if (playing) return { h: Math.max(0, now - start) / 36e5, playing };
+    const synced = new Date(e2.last_changed).getTime();
+    if (end && end > start && synced < end) return { h: (end - start) / 36e5, playing };
+    return none;
+  }
   async _loadGame(id) {
     const d0 = /* @__PURE__ */ new Date();
     d0.setHours(0, 0, 0, 0);
@@ -7861,14 +7881,16 @@ var OverlookShow = class extends dt {
       const m2 = Math.round(h2 * 60);
       return m2 < 60 ? `${m2}m` : `${Math.floor(m2 / 60)}h${m2 % 60 ? ` ${m2 % 60}m` : ""}`;
     };
-    const total = Number(e2.state) || 0;
-    const days = (this._game || {})[s2.entity] || [];
+    const live2 = this._gameLive(s2, e2);
+    const total = (Number(e2.state) || 0) + live2.h;
+    const days = ((this._game || {})[s2.entity] || []).map((x3, i2, all2) => i2 === all2.length - 1 && live2.h ? { d: x3.d, h: x3.h + live2.h } : x3);
     const mon = /* @__PURE__ */ new Date();
     mon.setHours(0, 0, 0, 0);
     mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
     const week = days.filter((x3) => x3.d >= mon).reduce((n2, x3) => n2 + x3.h, 0);
     const last = a2.last_played ? new Date(a2.last_played) : null;
     const lastTxt = (() => {
+      if (live2.playing) return "now";
       if (!last || isNaN(last)) return "Not played yet";
       const today = /* @__PURE__ */ new Date();
       today.setHours(0, 0, 0, 0);
@@ -7884,7 +7906,7 @@ var OverlookShow = class extends dt {
       <div class="gm" style="--gm:${col}">
         <div class="gm-hero">
           ${a2.image ? Z`<img class="gm-art" src=${a2.image} alt="">` : J}
-          <div class="gm-total"><b>${hm(total)}</b><span>played in total</span><small>Last played ${lastTxt}</small></div>
+          <div class="gm-total"><b>${hm(total)}</b><span>played in total</span><small>${live2.playing ? "Playing now" : `Last played ${lastTxt}`}</small></div>
         </div>
         <div class="gm-stats">
           <div><small>This week</small><b>${hm(week)}</b><span>of ${hm(total)}</span></div>
