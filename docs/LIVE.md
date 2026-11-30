@@ -129,11 +129,18 @@ backups in `~/.config/ha/*.deleted-2026-11-11.json`.
     Claude, wake word Okay Nabu (microWakeWord). Remote admin `http://192.168.1.133:2324`
     (password and API token in `~/.config/ks/`, never in this repo). Start page
     `master-bedroom-echo-show/controls`.
-  - Idle is KS's screensaver: after 300 s, the hidden `echo-weather/weather` dashboard 6:30-8am
-    (KS's Home Assistant Dashboard mode, same card as `kitchen-weather` but laid out for 960x480;
-    `ks_bedroom_morning_widgets` turns the widgets off, glance row off in KS), Immich (Family album, no
-    captions: they push the weather widget off this small screen) from 8am, the clock from 9pm,
-    red under 5 lx.
+  - Idle is KS's screensaver. KS's schedule is Home Assistant Dashboard mode from 6:30 and its
+    own clock from 9pm (red under 5 lx). KS has one dashboard address, so
+    `ks_bedroom_morning_widgets` ("Bedroom Echo screensaver through the day") switches it: the
+    hidden `echo-weather/weather` (same card as `kitchen-weather`, laid out for 960x480) 6:30-8am,
+    then the hidden **`echo-clock/clock`** photo screen until 9pm (card option `photo_screen`:
+    the Family album from `camera.album_slideshow_family_bedroom` cross-fading, a big centred
+    12-hour clock, "Tue 1 Dec 2026 – <today's next event> 7pm" from `calendar.p_c`, a weather
+    pill from the BoM sensors). KS widgets are off 6:30-9pm (they draw over the dashboard) and on
+    for the night clock. Replaced KS's Immich screensaver on 2026-12-01.
+  - Inspection mode sends the Echo to **`echo-clock/inspection`** (same screen, Inspection album
+    via `camera.album_slideshow_inspection`, no event) with the KS schedule off, and puts the
+    schedule, the right view for the time and the widgets back when it ends.
     Same widgets as the kitchen. KS's full-screen Now Playing is OFF here: it has no night
     exception and would cover the night clock with Sleep Sounds all night.
   - Brightness is KS's adaptive brightness (5% at 5 lx or less, 80% from 300 lx); Android's

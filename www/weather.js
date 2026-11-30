@@ -167,6 +167,21 @@ export function wxMorning(c, opt) {
       })}</div>` : nothing}
     </div>`;
 }
+// Today in one line, for the Echo's photo screen: the temperature now, the day's high and low, the
+// chance of rain and an icon. Same BoM sensors as the morning forecast, without its subscriptions.
+export function wxBrief(c) {
+  const st = (id) => c.hass && c.hass.states[id];
+  const obs = (k) => { const e = st(`sensor.${WX.observations}_${k}`); return e ? num(e.state) : null; };
+  const fc = (k) => { const e = st(`sensor.${WX.forecast}_${k}_0`); return e && !["unknown", "unavailable"].includes(e.state) ? e.state : null; };
+  const w = st(WX.weather);
+  const cond = COND_OF[fc("icon_descriptor")] || (w && LABEL[w.state] ? w.state : "cloudy");
+  const night = (st("sun.sun") || {}).state === "below_horizon";
+  const hi = num(fc("temp_max")), lo = num(fc("temp_min")) ?? obs("min_temp");
+  const now = obs("temp") ?? (w ? num(w.attributes.temperature) : null);
+  return { now: round(now), hi: hi == null ? null : round(hi), lo: lo == null ? null : round(lo),
+    rain: num(fc("rain_chance")), text: wxLabel(cond), icon: icon(cond, night) };
+}
+
 const SKY_OF = { sunny: "sunny", clear: "sunny", mostly_sunny: "partly", partly_cloudy: "partly", cloudy: "cloudy",
   light_rain: "rain", rain: "rain", shower: "rain", light_shower: "rain", heavy_shower: "rain", storm: "storm", cyclone: "storm",
   fog: "fog", windy: "windy", hazy: "smoke", haze: "smoke", dusty: "smoke", frost: "frost", snow: "frost" };

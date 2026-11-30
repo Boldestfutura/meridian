@@ -4269,6 +4269,30 @@ function wxMorning(c2, opt) {
   })}</div>` : J}
     </div>`;
 }
+function wxBrief(c2) {
+  const st2 = (id) => c2.hass && c2.hass.states[id];
+  const obs = (k2) => {
+    const e2 = st2(`sensor.${WX.observations}_${k2}`);
+    return e2 ? num2(e2.state) : null;
+  };
+  const fc = (k2) => {
+    const e2 = st2(`sensor.${WX.forecast}_${k2}_0`);
+    return e2 && !["unknown", "unavailable"].includes(e2.state) ? e2.state : null;
+  };
+  const w2 = st2(WX.weather);
+  const cond = COND_OF[fc("icon_descriptor")] || (w2 && LABEL[w2.state] ? w2.state : "cloudy");
+  const night = (st2("sun.sun") || {}).state === "below_horizon";
+  const hi = num2(fc("temp_max")), lo = num2(fc("temp_min")) ?? obs("min_temp");
+  const now = obs("temp") ?? (w2 ? num2(w2.attributes.temperature) : null);
+  return {
+    now: round(now),
+    hi: hi == null ? null : round(hi),
+    lo: lo == null ? null : round(lo),
+    rain: num2(fc("rain_chance")),
+    text: wxLabel(cond),
+    icon: icon(cond, night)
+  };
+}
 var SKY_OF = {
   sunny: "sunny",
   clear: "sunny",
@@ -5921,7 +5945,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.45.4";
+var VERSION = "0.46.0";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
@@ -6772,6 +6796,49 @@ var OverlookShow = class extends dt {
         </div>
       </div>`;
   }
+  // --- the photo screen -----------------------------------------------------
+  // `photo_screen: true`: the Echo's daytime screensaver (hidden dashboard echo-clock). The album
+  // fills the screen; a big clock sits in the middle with the date and today's next event under
+  // it, then a weather pill. `inspection: true` drops the event, for the realtor's visit. Shares
+  // the photo clock's cross-fade (`photos`: an album_slideshow camera).
+  _photoScreen() {
+    const cam = this._st(this._config.photos);
+    const pic = cam && cam.attributes.entity_picture;
+    const key = pic ? pic.replace(/token=[^&]*&?/, "") + "#" + (cam.attributes.current_index ?? "") : "";
+    if (key !== this._pcKey) {
+      this._pcPrev = this._pcPic;
+      this._pcKey = key;
+    }
+    this._pcPic = pic;
+    const n2 = this._now;
+    const day = `${n2.toLocaleDateString("en-AU", { weekday: "short" })} ${n2.getDate()} ${n2.toLocaleDateString("en-AU", { month: "short" })} ${n2.getFullYear()}`;
+    const next = this._config.inspection ? null : (this._events || []).find((e2) => {
+      const s2 = this._d(e2.start);
+      return this._d(e2.end) > n2 && s2.toDateString() === n2.toDateString() || !e2.start.dateTime && s2 <= n2 && this._d(e2.end) > n2;
+    });
+    const ev = next ? `${next.summary}${next.start.dateTime ? " " + this._ampm(this._d(next.start)) : ""}` : "";
+    const w2 = wxBrief(this);
+    const src = (p2) => this._u(p2) + (p2.includes("?") ? "&" : "?") + "i=" + encodeURIComponent(key.split("#")[1] || "");
+    return Z`
+      <div class="pclock pscreen">
+        <div class="pc-photos">
+          ${this._pcPrev ? Z`<img class="pc-ph prev" src=${src(this._pcPrev)} alt="">` : J}
+          ${pic ? ss(key, Z`<img class="pc-ph" src=${src(pic)} alt="">`) : J}
+        </div>
+        <div class="ps-scrim"></div>
+        <div class="ps-face">
+          <div class="ps-time">${this._time(n2)}</div>
+          <div class="ps-date">${day}${ev ? Z`<span class="ps-ev">${ev}</span>` : J}</div>
+          <div class="ps-wx">
+            <img src=${this._u(w2.icon)} alt="">
+            <b>${w2.now}°</b><span>${w2.text}</span>
+            ${w2.hi != null || w2.lo != null || w2.rain != null ? Z`<i></i>` : J}
+            ${w2.hi != null && w2.lo != null ? Z`<span>H ${w2.hi}° · L ${w2.lo}°</span>` : J}
+            ${w2.rain != null ? Z`<span class="ps-rain"><ha-icon icon="mdi:water"></ha-icon>${w2.rain}%</span>` : J}
+          </div>
+        </div>
+      </div>`;
+  }
   // --- render -------------------------------------------------------------
   // the voice glow sits over whatever screen is showing
   render() {
@@ -7085,6 +7152,7 @@ var OverlookShow = class extends dt {
         <ha-icon icon="mdi:fullscreen"></ha-icon></button>`;
     }
     if (this._wx) return this._wxPage();
+    if (this._config.photo_screen) return Z`<div class="screen tablet on-photo">${this._photoScreen()}</div>`;
     const photos = this._page === "photos";
     if (photos && this._night()) return this._nightClock();
     if (photos && this._config.photo_clock && this._config.photos) {
@@ -10520,6 +10588,28 @@ var OverlookShow = class extends dt {
              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; }
     .pc-ev ha-icon { --mdc-icon-size: min(4vh, 30px); flex: none; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.5)); }
     .pc-face .np-line { position: static; max-width: 100%; margin-top: 6px; }
+
+    /* the photo screen (Echo daytime screensaver): centred clock, date + next event, weather pill */
+    .ps-scrim { position: absolute; inset: 0; pointer-events: none; background:
+      radial-gradient(ellipse 62% 70% at 50% 52%, rgba(0,0,0,.42), rgba(0,0,0,.12) 70%, rgba(0,0,0,0)),
+      linear-gradient(to bottom, rgba(0,0,0,.08), rgba(0,0,0,.3)); }
+    .ps-face { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center;
+               padding: 0 4vw; text-shadow: 0 .3vw 1.6vw rgba(0,0,0,.45); }
+    .ps-time { font-family: var(--display); font-weight: 700; font-size: min(19.5vw, 39vh); line-height: .9;
+               letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+    .ps-date { font-weight: 500; font-size: min(3.3vw, 6.6vh); margin-top: min(1.1vw, 2.2vh); max-width: 92vw;
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ps-ev { opacity: .85; }
+    .ps-ev::before { content: " – "; opacity: .7; }
+    .ps-wx { margin-top: min(2.6vw, 5.2vh); display: flex; align-items: center; gap: min(1.6vw, 3.2vh);
+             padding: min(1.1vw, 2.2vh) min(2.4vw, 4.8vh) min(1.1vw, 2.2vh) min(1.6vw, 3.2vh); border-radius: 999px;
+             background: rgba(120,128,138,.38); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14);
+             text-shadow: 0 .2vw .8vw rgba(0,0,0,.3); font-size: min(2.6vw, 5.2vh); font-weight: 500; white-space: nowrap; }
+    .ps-wx img { width: min(4.6vw, 9.2vh); height: min(4.6vw, 9.2vh); }
+    .ps-wx b { font-size: min(4.2vw, 8.4vh); font-weight: 700; }
+    .ps-wx i { width: 1px; align-self: stretch; background: rgba(255,255,255,.35); margin: min(.4vw, .8vh) 0; }
+    .ps-rain { display: inline-flex; align-items: center; gap: min(.5vw, 1vh); }
+    .ps-rain ha-icon { --mdc-icon-size: min(2.4vw, 4.8vh); color: #9fd3ff; }
   `];
 };
 try {

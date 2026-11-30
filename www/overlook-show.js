@@ -13,11 +13,11 @@
 import { LitElement, html, css, svg, nothing, keyed } from "./lit-all.min.js";
 import { TABLET_PAGES, tabletPage, tabletSheets, TABLET_CSS, wave, count, secPill, secSection, securityPopup, camSection } from "./tablet.js";
 import { createPip, shakeDetector } from "./pip.js";
-import { weatherPopup, wxSection, wxPill, wxAlert, wxMorning, WX_CSS } from "./weather.js";
+import { weatherPopup, wxSection, wxPill, wxAlert, wxMorning, wxBrief, WX_CSS } from "./weather.js";
 import { detailPopup, detailSection, DETAIL_CSS } from "./detail.js";
 import { MeridianWeather } from "./weather-page.js";
 
-const VERSION = "0.45.4";
+const VERSION = "0.46.0";
 // Two builds come out of this one file (deploy.py): the room screens' full-screen card
 // (overlook-show) and the HACS phone cards (dist/meridian.js, meridian-*). esbuild sets
 // MERIDIAN_BUILD to "show" or "phone"; served as it is, the file registers everything.
@@ -714,6 +714,48 @@ class OverlookShow extends LitElement {
       </div>`;
   }
 
+  // --- the photo screen -----------------------------------------------------
+  // `photo_screen: true`: the Echo's daytime screensaver (hidden dashboard echo-clock). The album
+  // fills the screen; a big clock sits in the middle with the date and today's next event under
+  // it, then a weather pill. `inspection: true` drops the event, for the realtor's visit. Shares
+  // the photo clock's cross-fade (`photos`: an album_slideshow camera).
+  _photoScreen() {
+    const cam = this._st(this._config.photos);
+    const pic = cam && cam.attributes.entity_picture;
+    const key = pic ? pic.replace(/token=[^&]*&?/, "") + "#" + (cam.attributes.current_index ?? "") : "";
+    if (key !== this._pcKey) { this._pcPrev = this._pcPic; this._pcKey = key; }
+    this._pcPic = pic;
+    const n = this._now;
+    const day = `${n.toLocaleDateString("en-AU", { weekday: "short" })} ${n.getDate()} ${n.toLocaleDateString("en-AU", { month: "short" })} ${n.getFullYear()}`;
+    // today's next event that hasn't finished; an all-day one has no time
+    const next = this._config.inspection ? null : (this._events || []).find((e) => {
+      const s = this._d(e.start);
+      return this._d(e.end) > n && s.toDateString() === n.toDateString() || (!e.start.dateTime && s <= n && this._d(e.end) > n);
+    });
+    const ev = next ? `${next.summary}${next.start.dateTime ? " " + this._ampm(this._d(next.start)) : ""}` : "";
+    const w = wxBrief(this);
+    const src = (p) => this._u(p) + (p.includes("?") ? "&" : "?") + "i=" + encodeURIComponent(key.split("#")[1] || "");
+    return html`
+      <div class="pclock pscreen">
+        <div class="pc-photos">
+          ${this._pcPrev ? html`<img class="pc-ph prev" src=${src(this._pcPrev)} alt="">` : nothing}
+          ${pic ? keyed(key, html`<img class="pc-ph" src=${src(pic)} alt="">`) : nothing}
+        </div>
+        <div class="ps-scrim"></div>
+        <div class="ps-face">
+          <div class="ps-time">${this._time(n)}</div>
+          <div class="ps-date">${day}${ev ? html`<span class="ps-ev">${ev}</span>` : nothing}</div>
+          <div class="ps-wx">
+            <img src=${this._u(w.icon)} alt="">
+            <b>${w.now}°</b><span>${w.text}</span>
+            ${w.hi != null || w.lo != null || w.rain != null ? html`<i></i>` : nothing}
+            ${w.hi != null && w.lo != null ? html`<span>H ${w.hi}° · L ${w.lo}°</span>` : nothing}
+            ${w.rain != null ? html`<span class="ps-rain"><ha-icon icon="mdi:water"></ha-icon>${w.rain}%</span>` : nothing}
+          </div>
+        </div>
+      </div>`;
+  }
+
   // --- render -------------------------------------------------------------
   // the voice glow sits over whatever screen is showing
   render() {
@@ -1007,6 +1049,7 @@ class OverlookShow extends LitElement {
         <ha-icon icon="mdi:fullscreen"></ha-icon></button>`;
     }
     if (this._wx) return this._wxPage();
+    if (this._config.photo_screen) return html`<div class="screen tablet on-photo">${this._photoScreen()}</div>`;
     const photos = this._page === "photos";
     if (photos && this._night()) return this._nightClock();
     if (photos && this._config.photo_clock && this._config.photos) {
@@ -4340,6 +4383,28 @@ class OverlookShow extends LitElement {
              white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #fff; }
     .pc-ev ha-icon { --mdc-icon-size: min(4vh, 30px); flex: none; filter: drop-shadow(0 1px 4px rgba(0, 0, 0, 0.5)); }
     .pc-face .np-line { position: static; max-width: 100%; margin-top: 6px; }
+
+    /* the photo screen (Echo daytime screensaver): centred clock, date + next event, weather pill */
+    .ps-scrim { position: absolute; inset: 0; pointer-events: none; background:
+      radial-gradient(ellipse 62% 70% at 50% 52%, rgba(0,0,0,.42), rgba(0,0,0,.12) 70%, rgba(0,0,0,0)),
+      linear-gradient(to bottom, rgba(0,0,0,.08), rgba(0,0,0,.3)); }
+    .ps-face { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; text-align: center;
+               padding: 0 4vw; text-shadow: 0 .3vw 1.6vw rgba(0,0,0,.45); }
+    .ps-time { font-family: var(--display); font-weight: 700; font-size: min(19.5vw, 39vh); line-height: .9;
+               letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+    .ps-date { font-weight: 500; font-size: min(3.3vw, 6.6vh); margin-top: min(1.1vw, 2.2vh); max-width: 92vw;
+               white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .ps-ev { opacity: .85; }
+    .ps-ev::before { content: " – "; opacity: .7; }
+    .ps-wx { margin-top: min(2.6vw, 5.2vh); display: flex; align-items: center; gap: min(1.6vw, 3.2vh);
+             padding: min(1.1vw, 2.2vh) min(2.4vw, 4.8vh) min(1.1vw, 2.2vh) min(1.6vw, 3.2vh); border-radius: 999px;
+             background: rgba(120,128,138,.38); box-shadow: inset 0 0 0 1px rgba(255,255,255,.14);
+             text-shadow: 0 .2vw .8vw rgba(0,0,0,.3); font-size: min(2.6vw, 5.2vh); font-weight: 500; white-space: nowrap; }
+    .ps-wx img { width: min(4.6vw, 9.2vh); height: min(4.6vw, 9.2vh); }
+    .ps-wx b { font-size: min(4.2vw, 8.4vh); font-weight: 700; }
+    .ps-wx i { width: 1px; align-self: stretch; background: rgba(255,255,255,.35); margin: min(.4vw, .8vh) 0; }
+    .ps-rain { display: inline-flex; align-items: center; gap: min(.5vw, 1vh); }
+    .ps-rain ha-icon { --mdc-icon-size: min(2.4vw, 4.8vh); color: #9fd3ff; }
   `];
 }
 

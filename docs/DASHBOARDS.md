@@ -62,6 +62,7 @@ other dashboard is built from Meridian cards in HA's editor, from the same JS fi
   doesn't count), then Climate, then Plugs & plants as rows.
 - `ks_timers` (a Kiosk Satellite ESPHome node, e.g. `ks_kitchen_display`): Main's timer presets start the kiosk's own timers instead of `timer.<clock>_timer`. The kitchen uses it.
 - `photo_clock`: when idle, the slideshow at full brightness with the weather and clock in the top right corner, the day and date ("Friday 13") under them, then the next event
+- `photo_screen`: the whole card is a photo screen, for a KS dashboard screensaver (the Echo's `echo-clock`): the `photos` album slideshow camera cross-fading full screen, a big centred clock, the short date with today's next event from `calendars` ("Tue 1 Dec 2026 – Dinner 7pm"), and a weather pill (now, conditions, high/low, chance of rain from the BoM sensors). `inspection: true` leaves the event out.
   (darkened). A new photo fades in over the last. A tap goes back to Home.
 - `night` (an input_boolean; the kitchen uses `input_boolean.bedroom_night_mode`, 9pm-7:30am
   while someone's home): while it's on, idle shows the Echo's red clock on black instead. A tap

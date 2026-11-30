@@ -1,0 +1,37 @@
+{
+  "views": [
+    {
+      "title": "Clock",
+      "path": "clock",
+      "type": "panel",
+      "cards": [
+        {
+          "type": "custom:overlook-show",
+          "photo_screen": true,
+          "weather": "weather.forecast_home",
+          "scheme": "sun.sun",
+          "photos": "camera.album_slideshow_family_bedroom",
+          "calendars": [
+            "calendar.p_c"
+          ],
+          "warnings": true
+        }
+      ]
+    },
+    {
+      "title": "Inspection",
+      "path": "inspection",
+      "type": "panel",
+      "cards": [
+        {
+          "type": "custom:overlook-show",
+          "photo_screen": true,
+          "weather": "weather.forecast_home",
+          "scheme": "sun.sun",
+          "photos": "camera.album_slideshow_inspection",
+          "inspection": true
+        }
+      ]
+    }
+  ]
+}

@@ -277,7 +277,7 @@
        "action": "rest_command.ks_bedroom_settings",
        "continue_on_error": true,
        "data": {
-        "settings": "{{ {'screensaver.immich_album': inspection_album | to_json, 'screensaver.immich_metadata': false} }}"
+        "settings": "{{ {'screensaver.immich_album': inspection_album | to_json, 'screensaver.immich_metadata': false, 'screensaver.schedule_enabled': false, 'screensaver.mode': 'dashboard', 'screensaver.dashboard_view': '/echo-clock/inspection'} }}"
        }
       },
       {
@@ -390,7 +390,7 @@
        "action": "rest_command.ks_bedroom_settings",
        "continue_on_error": true,
        "data": {
-        "settings": "{{ {'screensaver.immich_album': family_album | to_json, 'screensaver.immich_metadata': true} }}"
+        "settings": "{{ {'screensaver.immich_album': family_album | to_json, 'screensaver.immich_metadata': true, 'screensaver.schedule_enabled': true, 'screensaver.mode': 'clock', 'screensaver.dashboard_view': ('/echo-weather/weather' if (now().strftime('%H:%M') >= '06:30' and now().strftime('%H:%M') < '08:00') else '/echo-clock/clock')} }}"
        }
       },
       {
@@ -445,9 +445,15 @@
         "entity_id": [
          "switch.kitchen_display_camera_enabled",
          "switch.bedroom_echo_camera_enabled",
-         "switch.kitchen_display_screensaver_widgets",
-         "switch.bedroom_echo_screensaver_widgets"
+         "switch.kitchen_display_screensaver_widgets"
         ]
+       }
+      },
+      {
+       "action": "switch.turn_{{ 'off' if (now().strftime('%H:%M') >= '06:30' and now().strftime('%H:%M') < '21:00') else 'on' }}",
+       "continue_on_error": true,
+       "target": {
+        "entity_id": "switch.bedroom_echo_screensaver_widgets"
        }
       },
       {
