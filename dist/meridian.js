@@ -5945,7 +5945,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.47.2";
+var VERSION = "0.47.4";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
@@ -10941,16 +10941,14 @@ var RAIL_ITEMS = [
 ];
 var RAIL_W = 236;
 var RAIL_SLIM = 76;
-var RAIL_MIN_SCREEN = 870;
-function haDrawer() {
+var RAIL_MIN_SCREEN = 600;
+function haMain() {
   const ha = document.querySelector("home-assistant");
-  const main = ha && ha.shadowRoot && ha.shadowRoot.querySelector("home-assistant-main");
-  return main && main.shadowRoot && main.shadowRoot.querySelector("ha-drawer");
+  return ha && ha.shadowRoot && ha.shadowRoot.querySelector("home-assistant-main");
 }
-function styleDrawer(css) {
-  const d2 = haDrawer();
-  if (!d2 || !d2.shadowRoot) return;
-  let s2 = d2.shadowRoot.getElementById("meridian-rail");
+function shadowStyle(root, css) {
+  if (!root) return;
+  let s2 = root.getElementById("meridian-rail");
   if (!css) {
     if (s2) s2.remove();
     return;
@@ -10958,9 +10956,16 @@ function styleDrawer(css) {
   if (!s2) {
     s2 = document.createElement("style");
     s2.id = "meridian-rail";
-    d2.shadowRoot.appendChild(s2);
+    root.appendChild(s2);
   }
   if (s2.textContent !== css) s2.textContent = css;
+}
+function styleDrawer(w2) {
+  const main = haMain(), drawer = main && main.shadowRoot && main.shadowRoot.querySelector("ha-drawer");
+  shadowStyle(drawer && drawer.shadowRoot, w2 ? `.sidebar-shell { display: none !important; }
+    .app-content { padding-inline-start: 0 !important; }` : "");
+  shadowStyle(main && main.shadowRoot, w2 ? `partial-panel-resolver { display: block; box-sizing: border-box;
+    padding-inline-start: ${w2}px !important; transition: padding-inline-start var(--ha-animation-duration-normal, 0.25s) ease; }` : "");
 }
 var MeridianRailNav = class extends dt {
   static get properties() {
@@ -11089,7 +11094,7 @@ var MeridianSidebar = class extends dt {
         this._rail.remove();
         this._rail = null;
       }
-      styleDrawer("");
+      styleDrawer(0);
       return;
     }
     if (!this._rail) {
@@ -11109,8 +11114,7 @@ var MeridianSidebar = class extends dt {
   }
   _width() {
     const w2 = this._rail && this._rail.slim ? RAIL_SLIM : RAIL_W;
-    styleDrawer(`.sidebar-shell { display: none !important; }
-      .app-content { padding-inline-start: ${w2}px !important; }`);
+    styleDrawer(w2);
   }
   render() {
     if (!this.editMode) return J;

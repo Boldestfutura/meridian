@@ -6,7 +6,7 @@
       "path": "home",
       "icon": "mdi:monitor",
       "type": "sections",
-      "max_columns": 4,
+      "max_columns": 3,
       "sections": [
         {
           "type": "grid",
@@ -787,7 +787,7 @@
               ]
             }
           ],
-          "column_span": 4
+          "column_span": 3
         },
         {
           "type": "grid",
@@ -796,10 +796,6 @@
               "type": "custom:meridian-heading",
               "name": "Climate",
               "icon": "mdi:thermometer"
-            },
-            {
-              "type": "custom:meridian-large-tile",
-              "entity": "weather.forecast_home"
             },
             {
               "type": "custom:meridian-tile",
@@ -1220,7 +1216,8 @@
               "entity": "media_player.guest_bedroom_homepod_mini",
               "kind": "media_small"
             }
-          ]
+          ],
+          "column_span": 3
         },
         {
           "type": "grid",

@@ -17,7 +17,7 @@ import { weatherPopup, wxSection, wxPill, wxAlert, wxMorning, wxBrief, WX_CSS } 
 import { detailPopup, detailSection, DETAIL_CSS } from "./detail.js";
 import { MeridianWeather } from "./weather-page.js";
 
-const VERSION = "0.47.2";
+const VERSION = "0.47.4";
 // Two builds come out of this one file (deploy.py): the room screens' full-screen card
 // (overlook-show) and the HACS phone cards (dist/meridian.js, meridian-*). esbuild sets
 // MERIDIAN_BUILD to "show" or "phone"; served as it is, the file registers everything.
@@ -4733,20 +4733,29 @@ const RAIL_ITEMS = [
   { name: "Integrations", icon: "mdi:puzzle-outline", path: "/config/integrations/dashboard" },
   { name: "Settings", icon: "mdi:cog-outline", path: "/config/dashboard", badge: "updates" },
 ];
-const RAIL_W = 236, RAIL_SLIM = 76, RAIL_MIN_SCREEN = 870;
-function haDrawer() {
+// below 870px HA folds its own sidebar away too, so the rail stays down to a small window
+const RAIL_W = 236, RAIL_SLIM = 76, RAIL_MIN_SCREEN = 600;
+function haMain() {
   const ha = document.querySelector("home-assistant");
-  const main = ha && ha.shadowRoot && ha.shadowRoot.querySelector("home-assistant-main");
-  return main && main.shadowRoot && main.shadowRoot.querySelector("ha-drawer");
+  return ha && ha.shadowRoot && ha.shadowRoot.querySelector("home-assistant-main");
 }
-// one style element in HA's drawer; css "" removes it
-function styleDrawer(css) {
-  const d = haDrawer();
-  if (!d || !d.shadowRoot) return;
-  let s = d.shadowRoot.getElementById("meridian-rail");
+// a style element of ours in a shadow root; css "" removes it
+function shadowStyle(root, css) {
+  if (!root) return;
+  let s = root.getElementById("meridian-rail");
   if (!css) { if (s) s.remove(); return; }
-  if (!s) { s = document.createElement("style"); s.id = "meridian-rail"; d.shadowRoot.appendChild(s); }
+  if (!s) { s = document.createElement("style"); s.id = "meridian-rail"; root.appendChild(s); }
   if (s.textContent !== css) s.textContent = css;
+}
+// HA's drawer docks its sidebar on wide screens and turns modal below 870px, where the pages
+// sit straight in a slot; so the room for the rail goes on the pages (partial-panel-resolver)
+// and the docked drawer's own padding goes to 0. w 0 puts HA's layout back.
+function styleDrawer(w) {
+  const main = haMain(), drawer = main && main.shadowRoot && main.shadowRoot.querySelector("ha-drawer");
+  shadowStyle(drawer && drawer.shadowRoot, w ? `.sidebar-shell { display: none !important; }
+    .app-content { padding-inline-start: 0 !important; }` : "");
+  shadowStyle(main && main.shadowRoot, w ? `partial-panel-resolver { display: block; box-sizing: border-box;
+    padding-inline-start: ${w}px !important; transition: padding-inline-start var(--ha-animation-duration-normal, 0.25s) ease; }` : "");
 }
 
 // the rail itself lives on <body>, outside HA's view (whose containers would clip a fixed element)
@@ -4865,7 +4874,7 @@ class MeridianSidebar extends LitElement {
   _show(on) {
     if (!on) {
       if (this._rail) { this._rail.remove(); this._rail = null; }
-      styleDrawer("");
+      styleDrawer(0);
       return;
     }
     if (!this._rail) {
@@ -4883,8 +4892,7 @@ class MeridianSidebar extends LitElement {
 
   _width() {
     const w = this._rail && this._rail.slim ? RAIL_SLIM : RAIL_W;
-    styleDrawer(`.sidebar-shell { display: none !important; }
-      .app-content { padding-inline-start: ${w}px !important; }`);
+    styleDrawer(w);
   }
 
   render() {

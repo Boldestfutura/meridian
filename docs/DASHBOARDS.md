@@ -114,7 +114,7 @@ off on 2026-11-04.
   rows, 10px gaps, 16px sides). A tile is one row, a player two.
 - **`meridian-sidebar`** (the Computer Show) is a left nav rail in the HexOS layout. It hides HA's
   own sidebar while the dashboard is open and draws `meridian-rail-nav` on `<body>`; HA's sidebar
-  comes back while editing, below 870px wide and on every other page. `items` lists
+  comes back while editing, below 600px wide and on every other page. `items` lists
   `{ name, icon, path }` (`path: ""` is this dashboard), `{ section: "Manage" }` headings, and
   `badge: "updates"` counts the pending update entities. It has a Collapse button (an icon rail,
   remembered per browser).
