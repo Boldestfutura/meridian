@@ -802,8 +802,11 @@
               "entity": "weather.forecast_home"
             },
             {
-              "type": "custom:meridian-large-tile",
+              "type": "custom:meridian-tile",
               "entity": "climate.living_room",
+              "name": "Heat pump",
+              "icon": "mdi:sun-snowflake-variant",
+              "size": "2x",
               "popup": {
                 "title": "Heat pump",
                 "icon": "mdi:sun-snowflake-variant",
@@ -1222,6 +1225,40 @@
         {
           "type": "grid",
           "cards": [
+            {
+              "type": "custom:meridian-sidebar",
+              "items": [
+                {
+                  "name": "Home",
+                  "icon": "mdi:home-outline",
+                  "path": ""
+                },
+                {
+                  "name": "Music Assistant",
+                  "icon": "mdi:music",
+                  "path": "/d5369777_music_assistant"
+                },
+                {
+                  "section": "Manage"
+                },
+                {
+                  "name": "Devices",
+                  "icon": "mdi:devices",
+                  "path": "/config/devices/dashboard"
+                },
+                {
+                  "name": "Integrations",
+                  "icon": "mdi:puzzle-outline",
+                  "path": "/config/integrations/dashboard"
+                },
+                {
+                  "name": "Settings",
+                  "icon": "mdi:cog-outline",
+                  "path": "/config/dashboard",
+                  "badge": "updates"
+                }
+              ]
+            },
             {
               "type": "custom:meridian-edit-button"
             }

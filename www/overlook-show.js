@@ -17,7 +17,7 @@ import { weatherPopup, wxSection, wxPill, wxAlert, wxMorning, wxBrief, WX_CSS } 
 import { detailPopup, detailSection, DETAIL_CSS } from "./detail.js";
 import { MeridianWeather } from "./weather-page.js";
 
-const VERSION = "0.46.0";
+const VERSION = "0.47.2";
 // Two builds come out of this one file (deploy.py): the room screens' full-screen card
 // (overlook-show) and the HACS phone cards (dist/meridian.js, meridian-*). esbuild sets
 // MERIDIAN_BUILD to "show" or "phone"; served as it is, the file registers everything.
@@ -1708,6 +1708,7 @@ class OverlookShow extends LitElement {
       case "graph": return html`${head}${this._popGraph(s)}`;
       case "multigraph": return html`${head}${this._popMultiGraph(s)}`;
       case "choices": return html`${head}${this._popChoices(s)}`;
+      case "thermostat": return html`${head}<div class="card ph-hp">${this._thermostat(s.entity)}</div>`;
       default: return html`${head}<div class="pop-grid">${(s.items || []).map((x) => this._popTile(x))}</div>`;
     }
   }
@@ -4720,6 +4721,186 @@ class OverlookEditButton extends LitElement {
 }
 definePhone("edit-button", OverlookEditButton);
 
+// A left nav rail for a desktop dashboard (the Computer Show): it stands in for HA's own
+// sidebar while the dashboard is open and deep-links into HA. HA's sidebar comes back while
+// editing, on narrow screens and on every other page. `items` is a list of
+// { name, icon, path } (path "" is this dashboard), { section: "Label" } or a divider
+// { section: "" }; `badge: "updates"` on an item counts the pending update entities.
+const RAIL_ITEMS = [
+  { name: "Home", icon: "mdi:home-outline", path: "" },
+  { section: "Manage" },
+  { name: "Devices", icon: "mdi:devices", path: "/config/devices/dashboard" },
+  { name: "Integrations", icon: "mdi:puzzle-outline", path: "/config/integrations/dashboard" },
+  { name: "Settings", icon: "mdi:cog-outline", path: "/config/dashboard", badge: "updates" },
+];
+const RAIL_W = 236, RAIL_SLIM = 76, RAIL_MIN_SCREEN = 870;
+function haDrawer() {
+  const ha = document.querySelector("home-assistant");
+  const main = ha && ha.shadowRoot && ha.shadowRoot.querySelector("home-assistant-main");
+  return main && main.shadowRoot && main.shadowRoot.querySelector("ha-drawer");
+}
+// one style element in HA's drawer; css "" removes it
+function styleDrawer(css) {
+  const d = haDrawer();
+  if (!d || !d.shadowRoot) return;
+  let s = d.shadowRoot.getElementById("meridian-rail");
+  if (!css) { if (s) s.remove(); return; }
+  if (!s) { s = document.createElement("style"); s.id = "meridian-rail"; d.shadowRoot.appendChild(s); }
+  if (s.textContent !== css) s.textContent = css;
+}
+
+// the rail itself lives on <body>, outside HA's view (whose containers would clip a fixed element)
+class MeridianRailNav extends LitElement {
+  static get properties() { return { hass: { attribute: false }, items: { attribute: false }, slim: { type: Boolean, reflect: true } }; }
+
+  _go(path) {
+    fireHaptic("light");
+    const here = location.pathname.split("/").slice(0, 2).join("/");
+    const to = path || here;
+    if (to === location.pathname && !path) { window.scrollTo({ top: 0, behavior: "smooth" }); return; }
+    history.pushState(null, "", to);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+
+  _badge(it) {
+    if (it.badge !== "updates" || !this.hass) return 0;
+    return Object.values(this.hass.states).filter((s) => s.entity_id.startsWith("update.") && s.state === "on").length;
+  }
+
+  _toggle() {
+    this.slim = !this.slim;
+    try { localStorage.setItem("meridian-rail-slim", this.slim ? "1" : ""); } catch (e) { /* private window */ }
+    this.dispatchEvent(new CustomEvent("rail-width"));
+  }
+
+  render() {
+    const h = this.hass, user = h && h.user ? h.user.name : "";
+    return html`<nav aria-label="Main">
+        ${(this.items || RAIL_ITEMS).map((it) => {
+          if ("section" in it) return html`<div class="sep"></div>${it.section ? html`<div class="lbl">${it.section}</div>` : nothing}`;
+          const n = this._badge(it), on = !it.path;
+          return html`<button class="nv ${on ? "on" : ""}" title=${it.name} @click=${() => this._go(it.path)}>
+            <ha-icon icon=${it.icon}></ha-icon><span class="txt">${it.name}</span>
+            ${n ? html`<span class="badge" title="${n} update${n === 1 ? "" : "s"} available">${n}</span>` : nothing}</button>`;
+        })}
+      </nav>
+      <div class="foot">
+        ${h && h.config ? html`<div class="ver txt">Home Assistant ${h.config.version}</div>` : nothing}
+        <button class="user" title="Profile" @click=${() => this._go("/profile")}>
+          <span class="av">${(user || "?").slice(0, 1).toUpperCase()}</span><span class="txt">${user}</span>
+          <ha-icon class="chev txt" icon="mdi:chevron-right"></ha-icon></button>
+        <button class="coll" @click=${() => this._toggle()}>
+          <ha-icon icon="mdi:dock-left"></ha-icon><span class="txt">${this.slim ? "Expand" : "Collapse"}</span></button>
+      </div>`;
+  }
+
+  static styles = css`
+    :host { position: fixed; inset: 0 auto 0 0; z-index: 1; width: ${RAIL_W}px; box-sizing: border-box;
+            display: flex; flex-direction: column; gap: 18px; padding: 20px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+            background: var(--sidebar-background-color, var(--primary-background-color));
+            border-inline-end: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+            color: var(--primary-text-color); font-family: "Amazon Ember", system-ui, sans-serif; font-size: 14px;
+            overflow: hidden auto; transition: width var(--ha-animation-duration-normal, 0.25s) ease; }
+    :host([slim]) { width: ${RAIL_SLIM}px; }
+    :host([slim]) .txt, :host([slim]) .lbl { display: none; }
+    :host([slim]) .nv, :host([slim]) .user, :host([slim]) .coll { justify-content: center; padding-inline: 0; }
+    :host([slim]) .badge { position: absolute; top: 2px; right: 6px; min-width: 16px; height: 16px; font-size: 10px; padding: 0 4px; }
+    :host([slim]) .coll ha-icon { transform: scaleX(-1); }
+    button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: start;
+             -webkit-tap-highlight-color: transparent; }
+    button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+    ha-icon { --mdc-icon-size: 20px; flex: none; }
+    nav { display: flex; flex-direction: column; gap: 4px; }
+    .sep { height: 1px; background: var(--divider-color, rgba(0, 0, 0, 0.12)); margin: 8px; }
+    nav > .sep:first-child { display: none; }
+    .lbl { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+           color: var(--secondary-text-color); padding: 6px 12px 2px; white-space: nowrap; }
+    .nv { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
+          font-weight: 500; white-space: nowrap; }
+    .nv:hover, .user:hover, .coll:hover { background: var(--secondary-background-color, rgba(127, 127, 127, 0.12)); }
+    .nv.on, .nv.on:hover { background: var(--primary-text-color); color: var(--primary-background-color); }
+    .badge { margin-inline-start: auto; min-width: 20px; height: 20px; border-radius: 10px; padding: 0 6px; box-sizing: border-box;
+             display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; background: var(--primary-color); }
+    .foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+    .ver { font-size: 11px; color: var(--secondary-text-color); padding: 0 12px; white-space: nowrap; }
+    .user { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; font-weight: 600; white-space: nowrap; }
+    .av { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 13px; font-weight: 700;
+          color: #fff; background: linear-gradient(135deg, #7c9bff, #a87cff); }
+    .chev { margin-inline-start: auto; --mdc-icon-size: 18px; color: var(--secondary-text-color); }
+    .coll { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; font-size: 13px;
+            color: var(--secondary-text-color); white-space: nowrap; }
+    @media (prefers-reduced-motion: reduce) { :host { transition: none; } }
+  `;
+}
+if (BUILD !== "show") define("meridian-rail-nav", MeridianRailNav);
+
+// the card: invisible on the dashboard, it places the rail and hides HA's sidebar
+class MeridianSidebar extends LitElement {
+  static get properties() { return { hass: { attribute: false }, editMode: { type: Boolean } }; }
+  static getStubConfig() { return {}; }
+  setConfig(c) { this._config = c || {}; if (this._rail) this._rail.items = this._config.items; }
+  getCardSize() { return 0; }
+  getGridOptions() { return { columns: "full", rows: "auto" }; }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._tick = setInterval(() => this._sync(), 400);
+    this._sync();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._tick);
+    this._show(false);
+  }
+
+  updated(ch) { if (ch.has("hass") && this._rail) this._rail.hass = this.hass; }
+
+  _sync() {
+    const r = findHuiRoot();
+    const edit = !!(r && r.lovelace && r.lovelace.editMode);
+    this._show(!edit && innerWidth >= RAIL_MIN_SCREEN);
+  }
+
+  _show(on) {
+    if (!on) {
+      if (this._rail) { this._rail.remove(); this._rail = null; }
+      styleDrawer("");
+      return;
+    }
+    if (!this._rail) {
+      const rail = document.createElement("meridian-rail-nav");
+      try { rail.slim = localStorage.getItem("meridian-rail-slim") === "1"; } catch (e) { /* private window */ }
+      rail.items = this._config && this._config.items;
+      rail.hass = this.hass;
+      rail.addEventListener("rail-width", () => this._width());
+      document.body.appendChild(rail);
+      this._rail = rail;
+      loadFonts(this.hass);
+    }
+    this._width();
+  }
+
+  _width() {
+    const w = this._rail && this._rail.slim ? RAIL_SLIM : RAIL_W;
+    styleDrawer(`.sidebar-shell { display: none !important; }
+      .app-content { padding-inline-start: ${w}px !important; }`);
+  }
+
+  render() {
+    if (!this.editMode) return nothing;
+    return html`<div class="note"><ha-icon icon="mdi:dock-left"></ha-icon>
+      Sidebar: replaces HA's sidebar on this dashboard (HA's comes back while editing)</div>`;
+  }
+
+  static styles = css`
+    :host { display: block; }
+    .note { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--secondary-text-color); padding: 10px; }
+    ha-icon { --mdc-icon-size: 18px; }
+  `;
+}
+definePhone("sidebar", MeridianSidebar);
+
 const TILE_KINDS = [["light", "Light"], ["switch", "Switch"], ["media", "Speaker / TV"], ["climate", "Heat pump"],
   ["plant", "Plant"], ["sensor", "Reading"], ["scene", "Scene / script"]];
 
@@ -4763,11 +4944,33 @@ class OverlookTile extends OverlookPiece {
   // the design's sizes: a tile is one 62px row, a player two, the heat pump the full width
   getGridOptions() {
     switch (this._kind()) {
-      case "climate": return { columns: 12, rows: "auto", min_columns: 12 };
+      case "climate": return this._config.size === "2x" ? { columns: 6, rows: 2, min_columns: 3, min_rows: 2 }
+        : { columns: 12, rows: "auto", min_columns: 12 };
       case "media": return { columns: 6, rows: 2, min_columns: 6, min_rows: 2 };
       default: return this._config.size === "2x" ? { columns: 6, rows: 2, min_columns: 3, min_rows: 2 }
         : { columns: 6, rows: 1, min_columns: 3, min_rows: 1 };
     }
+  }
+
+  // the heat pump as a square tile like a light's: tap opens the controls (and the pop-up's
+  // own sections below them), the icon turns it on and off
+  _climateTile(x) {
+    const e = this._st(x.entity), a = e.attributes, on = !["off", "unavailable", "unknown"].includes(e.state);
+    const cap = (s) => String(s || "").replace(/_/g, " ").replace(/^./, (m) => m.toUpperCase());
+    const now = a.current_temperature != null ? `${Number(a.current_temperature).toFixed(1)}° now` : "";
+    const sub = on ? [cap(a.hvac_action && a.hvac_action !== "idle" ? a.hvac_action : e.state),
+                      a.temperature != null ? `${a.temperature}°` : "", now].filter(Boolean).join(" · ")
+      : [e.state === "unavailable" ? "Unavailable" : "Off", now].filter(Boolean).join(" · ");
+    const own = this._config.popup || {};
+    const open = () => overlay(this.hass).openPopup({ title: own.title || x.name, icon: own.icon || x.icon,
+      ...own, sections: [{ type: "thermostat", entity: x.entity }, ...(own.sections || [])] });
+    const toggle = () => this._call("climate", on ? "turn_off" : "turn_on", { entity_id: x.entity });
+    return html`
+      <button class="card tile ${on ? "on" : ""}" @click=${open}>
+        <span class="tile-ico tap" role="button" title=${on ? "Turn off" : "Turn on"}
+              @click=${(ev) => { ev.stopPropagation(); fireHaptic("light"); toggle(); }}><ha-icon icon=${x.icon}></ha-icon></span>
+        <span class="tile-text"><span class="tile-name">${x.name}</span><span class="muted">${sub}</span></span>
+      </button>`;
   }
 
   render() {
@@ -4779,7 +4982,8 @@ class OverlookTile extends OverlookPiece {
     }
     let body;
     switch (this._kind()) {
-      case "climate": body = html`<div class="card ph-hp">${this._thermostat(x.entity)}</div>`; break;
+      case "climate": body = this._config.size === "2x" ? this._climateTile(x)
+        : html`<div class="card ph-hp">${this._thermostat(x.entity)}</div>`; break;
       case "media": body = this._player(x); break;
       case "plant": body = this._plantTile(x); break;
       case "switch": body = this._switchTile(x); break;
@@ -4787,7 +4991,7 @@ class OverlookTile extends OverlookPiece {
       case "scene": body = this._sceneBtn(x, true); break;
       default: body = this._lightTile(x);
     }
-    const x2 = this._config.size === "2x" && !["climate", "media"].includes(this._kind());
+    const x2 = this._config.size === "2x" && this._kind() !== "media";
     return html`<div class="phone piece"><div class="ph-grid one ${x2 ? "x2" : ""}">${body}</div></div>`;
   }
 }
@@ -6566,6 +6770,7 @@ if (BUILD === "phone" || BUILD === "all") window.customCards.push(
   { type: "meridian-status", name: "Meridian status", description: "People, alerts and house readings as pills, each with a pop-up" },
   { type: "meridian-favourites", name: "Meridian favourites", description: "Your most-used controls for this time of day, picked by Home Assistant", preview: true },
   { type: "meridian-edit-button", name: "Meridian edit button", description: "Hides the dashboard header and puts an Edit dashboard button at the bottom" },
+  { type: "meridian-sidebar", name: "Meridian sidebar", description: "A left nav rail with deep links into Home Assistant, in place of HA's own sidebar on this dashboard" },
   { type: "meridian-countdown", name: "Meridian countdown", description: "Counts down to a date and time, with artwork and big ticking digits" },
   { type: "meridian-weather", name: "Meridian weather", description: "A full weather page in the iOS Weather layout: warnings, next-hour rain, hourly, daily, radar and detail tiles" },
   { type: "meridian-pip", name: "Meridian Pip", description: "Pip the sprout: a tamagotchi pet that lives on the house's sensors. Tap to open, three taps to pet" },

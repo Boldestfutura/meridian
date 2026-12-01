@@ -112,6 +112,14 @@ off on 2026-11-04.
   and puts an Edit dashboard button at the bottom; HA's header comes back with Done. While
   any of the cards above are on screen it also sets HA's grid to the design's sizes (62px
   rows, 10px gaps, 16px sides). A tile is one row, a player two.
+- **`meridian-sidebar`** (the Computer Show) is a left nav rail in the HexOS layout. It hides HA's
+  own sidebar while the dashboard is open and draws `meridian-rail-nav` on `<body>`; HA's sidebar
+  comes back while editing, below 870px wide and on every other page. `items` lists
+  `{ name, icon, path }` (`path: ""` is this dashboard), `{ section: "Manage" }` headings, and
+  `badge: "updates"` counts the pending update entities. It has a Collapse button (an icon rail,
+  remembered per browser).
+- A heat pump `meridian-tile` with `size: 2x` is a square like a light's: the icon turns it on
+  and off, a tap opens its pop-up with a `thermostat` section (−/+ and modes) on top.
 - Light sheets and pop-ups open in one layer on `<body>` (`meridian-overlay`). Each card
   carries its own pop-up (`popup:` on a tile, on each status pill and reading), edited in
   HA's card editor: title, icon, then sections (player, tiles, choices, graph, graph of

@@ -5945,7 +5945,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.46.0";
+var VERSION = "0.47.2";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
@@ -7886,6 +7886,8 @@ var OverlookShow = class extends dt {
         return Z`${head}${this._popMultiGraph(s2)}`;
       case "choices":
         return Z`${head}${this._popChoices(s2)}`;
+      case "thermostat":
+        return Z`${head}<div class="card ph-hp">${this._thermostat(s2.entity)}</div>`;
       default:
         return Z`${head}<div class="pop-grid">${(s2.items || []).map((x3) => this._popTile(x3))}</div>`;
     }
@@ -10930,6 +10932,198 @@ var OverlookEditButton = class extends dt {
   `;
 };
 definePhone("edit-button", OverlookEditButton);
+var RAIL_ITEMS = [
+  { name: "Home", icon: "mdi:home-outline", path: "" },
+  { section: "Manage" },
+  { name: "Devices", icon: "mdi:devices", path: "/config/devices/dashboard" },
+  { name: "Integrations", icon: "mdi:puzzle-outline", path: "/config/integrations/dashboard" },
+  { name: "Settings", icon: "mdi:cog-outline", path: "/config/dashboard", badge: "updates" }
+];
+var RAIL_W = 236;
+var RAIL_SLIM = 76;
+var RAIL_MIN_SCREEN = 870;
+function haDrawer() {
+  const ha = document.querySelector("home-assistant");
+  const main = ha && ha.shadowRoot && ha.shadowRoot.querySelector("home-assistant-main");
+  return main && main.shadowRoot && main.shadowRoot.querySelector("ha-drawer");
+}
+function styleDrawer(css) {
+  const d2 = haDrawer();
+  if (!d2 || !d2.shadowRoot) return;
+  let s2 = d2.shadowRoot.getElementById("meridian-rail");
+  if (!css) {
+    if (s2) s2.remove();
+    return;
+  }
+  if (!s2) {
+    s2 = document.createElement("style");
+    s2.id = "meridian-rail";
+    d2.shadowRoot.appendChild(s2);
+  }
+  if (s2.textContent !== css) s2.textContent = css;
+}
+var MeridianRailNav = class extends dt {
+  static get properties() {
+    return { hass: { attribute: false }, items: { attribute: false }, slim: { type: Boolean, reflect: true } };
+  }
+  _go(path) {
+    fireHaptic("light");
+    const here = location.pathname.split("/").slice(0, 2).join("/");
+    const to = path || here;
+    if (to === location.pathname && !path) {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    }
+    history.pushState(null, "", to);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+  _badge(it2) {
+    if (it2.badge !== "updates" || !this.hass) return 0;
+    return Object.values(this.hass.states).filter((s2) => s2.entity_id.startsWith("update.") && s2.state === "on").length;
+  }
+  _toggle() {
+    this.slim = !this.slim;
+    try {
+      localStorage.setItem("meridian-rail-slim", this.slim ? "1" : "");
+    } catch (e2) {
+    }
+    this.dispatchEvent(new CustomEvent("rail-width"));
+  }
+  render() {
+    const h2 = this.hass, user = h2 && h2.user ? h2.user.name : "";
+    return Z`<nav aria-label="Main">
+        ${(this.items || RAIL_ITEMS).map((it2) => {
+      if ("section" in it2) return Z`<div class="sep"></div>${it2.section ? Z`<div class="lbl">${it2.section}</div>` : J}`;
+      const n2 = this._badge(it2), on = !it2.path;
+      return Z`<button class="nv ${on ? "on" : ""}" title=${it2.name} @click=${() => this._go(it2.path)}>
+            <ha-icon icon=${it2.icon}></ha-icon><span class="txt">${it2.name}</span>
+            ${n2 ? Z`<span class="badge" title="${n2} update${n2 === 1 ? "" : "s"} available">${n2}</span>` : J}</button>`;
+    })}
+      </nav>
+      <div class="foot">
+        ${h2 && h2.config ? Z`<div class="ver txt">Home Assistant ${h2.config.version}</div>` : J}
+        <button class="user" title="Profile" @click=${() => this._go("/profile")}>
+          <span class="av">${(user || "?").slice(0, 1).toUpperCase()}</span><span class="txt">${user}</span>
+          <ha-icon class="chev txt" icon="mdi:chevron-right"></ha-icon></button>
+        <button class="coll" @click=${() => this._toggle()}>
+          <ha-icon icon="mdi:dock-left"></ha-icon><span class="txt">${this.slim ? "Expand" : "Collapse"}</span></button>
+      </div>`;
+  }
+  static styles = o`
+    :host { position: fixed; inset: 0 auto 0 0; z-index: 1; width: ${RAIL_W}px; box-sizing: border-box;
+            display: flex; flex-direction: column; gap: 18px; padding: 20px 14px calc(16px + env(safe-area-inset-bottom, 0px));
+            background: var(--sidebar-background-color, var(--primary-background-color));
+            border-inline-end: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+            color: var(--primary-text-color); font-family: "Amazon Ember", system-ui, sans-serif; font-size: 14px;
+            overflow: hidden auto; transition: width var(--ha-animation-duration-normal, 0.25s) ease; }
+    :host([slim]) { width: ${RAIL_SLIM}px; }
+    :host([slim]) .txt, :host([slim]) .lbl { display: none; }
+    :host([slim]) .nv, :host([slim]) .user, :host([slim]) .coll { justify-content: center; padding-inline: 0; }
+    :host([slim]) .badge { position: absolute; top: 2px; right: 6px; min-width: 16px; height: 16px; font-size: 10px; padding: 0 4px; }
+    :host([slim]) .coll ha-icon { transform: scaleX(-1); }
+    button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; text-align: start;
+             -webkit-tap-highlight-color: transparent; }
+    button:focus-visible { outline: 2px solid var(--primary-color); outline-offset: 2px; }
+    ha-icon { --mdc-icon-size: 20px; flex: none; }
+    nav { display: flex; flex-direction: column; gap: 4px; }
+    .sep { height: 1px; background: var(--divider-color, rgba(0, 0, 0, 0.12)); margin: 8px; }
+    nav > .sep:first-child { display: none; }
+    .lbl { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase;
+           color: var(--secondary-text-color); padding: 6px 12px 2px; white-space: nowrap; }
+    .nv { position: relative; display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px;
+          font-weight: 500; white-space: nowrap; }
+    .nv:hover, .user:hover, .coll:hover { background: var(--secondary-background-color, rgba(127, 127, 127, 0.12)); }
+    .nv.on, .nv.on:hover { background: var(--primary-text-color); color: var(--primary-background-color); }
+    .badge { margin-inline-start: auto; min-width: 20px; height: 20px; border-radius: 10px; padding: 0 6px; box-sizing: border-box;
+             display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; background: var(--primary-color); }
+    .foot { margin-top: auto; display: flex; flex-direction: column; gap: 6px; }
+    .ver { font-size: 11px; color: var(--secondary-text-color); padding: 0 12px; white-space: nowrap; }
+    .user { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 12px; font-weight: 600; white-space: nowrap; }
+    .av { width: 30px; height: 30px; border-radius: 50%; flex: none; display: grid; place-items: center; font-size: 13px; font-weight: 700;
+          color: #fff; background: linear-gradient(135deg, #7c9bff, #a87cff); }
+    .chev { margin-inline-start: auto; --mdc-icon-size: 18px; color: var(--secondary-text-color); }
+    .coll { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; font-size: 13px;
+            color: var(--secondary-text-color); white-space: nowrap; }
+    @media (prefers-reduced-motion: reduce) { :host { transition: none; } }
+  `;
+};
+if (BUILD !== "show") define("meridian-rail-nav", MeridianRailNav);
+var MeridianSidebar = class extends dt {
+  static get properties() {
+    return { hass: { attribute: false }, editMode: { type: Boolean } };
+  }
+  static getStubConfig() {
+    return {};
+  }
+  setConfig(c2) {
+    this._config = c2 || {};
+    if (this._rail) this._rail.items = this._config.items;
+  }
+  getCardSize() {
+    return 0;
+  }
+  getGridOptions() {
+    return { columns: "full", rows: "auto" };
+  }
+  connectedCallback() {
+    super.connectedCallback();
+    this._tick = setInterval(() => this._sync(), 400);
+    this._sync();
+  }
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearInterval(this._tick);
+    this._show(false);
+  }
+  updated(ch) {
+    if (ch.has("hass") && this._rail) this._rail.hass = this.hass;
+  }
+  _sync() {
+    const r2 = findHuiRoot();
+    const edit = !!(r2 && r2.lovelace && r2.lovelace.editMode);
+    this._show(!edit && innerWidth >= RAIL_MIN_SCREEN);
+  }
+  _show(on) {
+    if (!on) {
+      if (this._rail) {
+        this._rail.remove();
+        this._rail = null;
+      }
+      styleDrawer("");
+      return;
+    }
+    if (!this._rail) {
+      const rail = document.createElement("meridian-rail-nav");
+      try {
+        rail.slim = localStorage.getItem("meridian-rail-slim") === "1";
+      } catch (e2) {
+      }
+      rail.items = this._config && this._config.items;
+      rail.hass = this.hass;
+      rail.addEventListener("rail-width", () => this._width());
+      document.body.appendChild(rail);
+      this._rail = rail;
+      loadFonts(this.hass);
+    }
+    this._width();
+  }
+  _width() {
+    const w2 = this._rail && this._rail.slim ? RAIL_SLIM : RAIL_W;
+    styleDrawer(`.sidebar-shell { display: none !important; }
+      .app-content { padding-inline-start: ${w2}px !important; }`);
+  }
+  render() {
+    if (!this.editMode) return J;
+    return Z`<div class="note"><ha-icon icon="mdi:dock-left"></ha-icon>
+      Sidebar: replaces HA's sidebar on this dashboard (HA's comes back while editing)</div>`;
+  }
+  static styles = o`
+    :host { display: block; }
+    .note { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--secondary-text-color); padding: 10px; }
+    ha-icon { --mdc-icon-size: 18px; }
+  `;
+};
+definePhone("sidebar", MeridianSidebar);
 var TILE_KINDS = [
   ["light", "Light"],
   ["switch", "Switch"],
@@ -10978,12 +11172,42 @@ var OverlookTile = class extends OverlookPiece {
   getGridOptions() {
     switch (this._kind()) {
       case "climate":
-        return { columns: 12, rows: "auto", min_columns: 12 };
+        return this._config.size === "2x" ? { columns: 6, rows: 2, min_columns: 3, min_rows: 2 } : { columns: 12, rows: "auto", min_columns: 12 };
       case "media":
         return { columns: 6, rows: 2, min_columns: 6, min_rows: 2 };
       default:
         return this._config.size === "2x" ? { columns: 6, rows: 2, min_columns: 3, min_rows: 2 } : { columns: 6, rows: 1, min_columns: 3, min_rows: 1 };
     }
+  }
+  // the heat pump as a square tile like a light's: tap opens the controls (and the pop-up's
+  // own sections below them), the icon turns it on and off
+  _climateTile(x3) {
+    const e2 = this._st(x3.entity), a2 = e2.attributes, on = !["off", "unavailable", "unknown"].includes(e2.state);
+    const cap2 = (s2) => String(s2 || "").replace(/_/g, " ").replace(/^./, (m2) => m2.toUpperCase());
+    const now = a2.current_temperature != null ? `${Number(a2.current_temperature).toFixed(1)}\xB0 now` : "";
+    const sub = on ? [
+      cap2(a2.hvac_action && a2.hvac_action !== "idle" ? a2.hvac_action : e2.state),
+      a2.temperature != null ? `${a2.temperature}\xB0` : "",
+      now
+    ].filter(Boolean).join(" \xB7 ") : [e2.state === "unavailable" ? "Unavailable" : "Off", now].filter(Boolean).join(" \xB7 ");
+    const own = this._config.popup || {};
+    const open = () => overlay(this.hass).openPopup({
+      title: own.title || x3.name,
+      icon: own.icon || x3.icon,
+      ...own,
+      sections: [{ type: "thermostat", entity: x3.entity }, ...own.sections || []]
+    });
+    const toggle2 = () => this._call("climate", on ? "turn_off" : "turn_on", { entity_id: x3.entity });
+    return Z`
+      <button class="card tile ${on ? "on" : ""}" @click=${open}>
+        <span class="tile-ico tap" role="button" title=${on ? "Turn off" : "Turn on"}
+              @click=${(ev) => {
+      ev.stopPropagation();
+      fireHaptic("light");
+      toggle2();
+    }}><ha-icon icon=${x3.icon}></ha-icon></span>
+        <span class="tile-text"><span class="tile-name">${x3.name}</span><span class="muted">${sub}</span></span>
+      </button>`;
   }
   render() {
     if (!this.hass || !this._config) return J;
@@ -10995,7 +11219,7 @@ var OverlookTile = class extends OverlookPiece {
     let body;
     switch (this._kind()) {
       case "climate":
-        body = Z`<div class="card ph-hp">${this._thermostat(x3.entity)}</div>`;
+        body = this._config.size === "2x" ? this._climateTile(x3) : Z`<div class="card ph-hp">${this._thermostat(x3.entity)}</div>`;
         break;
       case "media":
         body = this._player(x3);
@@ -11015,7 +11239,7 @@ var OverlookTile = class extends OverlookPiece {
       default:
         body = this._lightTile(x3);
     }
-    const x22 = this._config.size === "2x" && !["climate", "media"].includes(this._kind());
+    const x22 = this._config.size === "2x" && this._kind() !== "media";
     return Z`<div class="phone piece"><div class="ph-grid one ${x22 ? "x2" : ""}">${body}</div></div>`;
   }
 };
@@ -12928,6 +13152,7 @@ if (BUILD === "phone" || BUILD === "all") window.customCards.push(
   { type: "meridian-status", name: "Meridian status", description: "People, alerts and house readings as pills, each with a pop-up" },
   { type: "meridian-favourites", name: "Meridian favourites", description: "Your most-used controls for this time of day, picked by Home Assistant", preview: true },
   { type: "meridian-edit-button", name: "Meridian edit button", description: "Hides the dashboard header and puts an Edit dashboard button at the bottom" },
+  { type: "meridian-sidebar", name: "Meridian sidebar", description: "A left nav rail with deep links into Home Assistant, in place of HA's own sidebar on this dashboard" },
   { type: "meridian-countdown", name: "Meridian countdown", description: "Counts down to a date and time, with artwork and big ticking digits" },
   { type: "meridian-weather", name: "Meridian weather", description: "A full weather page in the iOS Weather layout: warnings, next-hour rain, hourly, daily, radar and detail tiles" },
   { type: "meridian-pip", name: "Meridian Pip", description: "Pip the sprout: a tamagotchi pet that lives on the house's sensors. Tap to open, three taps to pet" }
