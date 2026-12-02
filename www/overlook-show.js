@@ -17,7 +17,7 @@ import { weatherPopup, wxSection, wxPill, wxAlert, wxMorning, wxBrief, WX_CSS } 
 import { detailPopup, detailSection, DETAIL_CSS } from "./detail.js";
 import { MeridianWeather } from "./weather-page.js";
 
-const VERSION = "0.48.1";
+const VERSION = "0.48.2";
 // Two builds come out of this one file (deploy.py): the room screens' full-screen card
 // (overlook-show) and the HACS phone cards (dist/meridian.js, meridian-*). esbuild sets
 // MERIDIAN_BUILD to "show" or "phone"; served as it is, the file registers everything.
@@ -30,6 +30,26 @@ const definePhone = (name, cls) => {
   define(`meridian-${name}`, cls);
   if (ALIASES) define(`overlook-${name}`, class extends cls {});
 };
+// Which playthrough each game's pop-up shows (the latest unless swiped), shared by the pop-up and
+// the game's pill and remembered per browser. Keyed by the playthrough's start ("" is the first),
+// so adding a playthrough later moves everything on to it. "meridian-gm" tells the pills to redraw.
+const GM_PICK = (() => { try { return JSON.parse(localStorage.getItem("meridian-gm-pt") || "{}"); } catch (e) { return {}; } })();
+const gmKeys = (s) => ["", ...(s.playthroughs || []).map((p) => p.start).sort((a, b) => new Date(a) - new Date(b))];
+function gmPick(s) {
+  const keys = gmKeys(s), i = keys.indexOf(GM_PICK[s.entity]);
+  return i < 0 ? keys.length - 1 : i;
+}
+function gmSetPick(s, i) {
+  GM_PICK[s.entity] = gmKeys(s)[i];
+  try { localStorage.setItem("meridian-gm-pt", JSON.stringify(GM_PICK)); } catch (e) { /* private window */ }
+  window.dispatchEvent(new CustomEvent("meridian-gm"));
+}
+// a game section's colour now: its shown playthrough's, else its own
+function gmColor(s) {
+  const pts = (s.playthroughs || []).slice().sort((a, b) => new Date(a.start) - new Date(b.start));
+  const p = [{ color: s.color }, ...pts][gmPick(s)];
+  return (p && p.color) || s.color;
+}
 // artwork for local files that carry none, keyed by the title Music Assistant reports
 function rgbToHsl(r, g, b) {
   r /= 255; g /= 255; b /= 255;
@@ -1308,7 +1328,12 @@ class OverlookShow extends LitElement {
           <span>${lo === hi ? lo : `${lo}–${hi}`}${x.unit != null ? x.unit : (e.attributes.unit_of_measurement || "")}</span>
           <small>${x.name}</small></button>`;
     });
-    // `count` pills come last and are always shown: a number in its own colour (GTA VI play time)
+    // `count` pills come last and are always shown: a number in its own colour (GTA VI play time),
+    // or the colour of the playthrough its game pop-up shows
+    const pillColor = (x) => {
+      const g = ((x.popup && x.popup.sections) || []).find((s) => s.type === "game" && s.playthroughs);
+      return (g && gmColor(g)) || x.color || "var(--accent)";
+    };
     const counts = (this._config.status || []).filter((x) => x.count).map((x) => {
       const e = this._st(x.entity);
       const v = e ? Number(e.state) + this._gameLive(x, e).h : NaN;
@@ -1316,7 +1341,7 @@ class OverlookShow extends LitElement {
       const text = e.attributes.unit_of_measurement === "h"
         ? `${Math.floor(v)}h${Math.round((v % 1) * 60) ? ` ${Math.round((v % 1) * 60)}m` : ""}` : `${Math.round(v)}`;
       return html`
-        <button class="tab st count" style="--pill:${x.color || "var(--accent)"}" @click=${() => this._open(x.entity)}>
+        <button class="tab st count" style="--pill:${pillColor(x)}" @click=${() => this._open(x.entity)}>
           <ha-icon icon=${x.icon || e.attributes.icon}></ha-icon><span>${text}</span><small>${x.name}</small></button>`;
     });
     return html`<div class="status">${pills}${air}${counts}</div>`;
@@ -1468,7 +1493,8 @@ class OverlookShow extends LitElement {
              @touchstart=${(ev) => this._swStart(ev, close)} @touchmove=${(ev) => this._swMove(ev)} @touchend=${() => this._swEnd()} @touchcancel=${() => this._swEnd(true)}>
           <div class="grabber"></div>
           <div class="pop-head">
-            <span class="pop-ico"><ha-icon icon=${p.icon}></ha-icon></span>
+            <span class="pop-ico" style=${(() => { const g = p.sections.find((s) => s.type === "game"); const c = g && (gmColor(g) || g.color);
+              return c ? `background:color-mix(in srgb, ${c} 18%, transparent);color:${c}` : ""; })()}><ha-icon icon=${p.icon}></ha-icon></span>
             <span class="pop-title">${p.title}</span>
             <button class="round small" title="Close" @click=${() => close()}><ha-icon icon="mdi:close"></ha-icon></button>
           </div>
@@ -1772,16 +1798,17 @@ class OverlookShow extends LitElement {
   }
 
   // swipe the hero left or right to change playthrough
-  _gmSwipe(id, n, ev) {
+  _gmSwipe(s, n, ev) {
     if (ev.type === "pointerdown") { this._gmX = ev.clientX; return; }
     if (this._gmX == null) return;
     const dx = ev.clientX - this._gmX; this._gmX = null;
     if (Math.abs(dx) < 40) return;
-    const cur = (this._gmPt || {})[id] ?? n - 1;
-    const to = Math.max(0, Math.min(n - 1, cur + (dx < 0 ? 1 : -1)));
-    if (to === cur) return;
+    const cur = gmPick(s), to = Math.max(0, Math.min(n - 1, cur + (dx < 0 ? 1 : -1)));
+    if (to !== cur) this._gmShow(s, to);
+  }
+  _gmShow(s, i) {
     fireHaptic("light");
-    this._gmPt = { ...this._gmPt, [id]: to };
+    gmSetPick(s, i);
     this.requestUpdate();
   }
 
@@ -1796,7 +1823,7 @@ class OverlookShow extends LitElement {
     const total = (Number(e.state) || 0) + live.h;
     // the shown playthrough (the latest unless swiped); today's bar takes the live session too
     const pts = this._gamePts(s, total, live), many = pts.length > 1;
-    const pt = pts[Math.min(pts.length - 1, (this._gmPt || {})[s.entity] ?? pts.length - 1)];
+    const pt = pts[Math.min(pts.length - 1, gmPick(s))];
     const col = pt.color, days = pt.days, played = pt.hours;
     // Monday starts the week
     const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
@@ -1817,15 +1844,15 @@ class OverlookShow extends LitElement {
     const all = tr ? grades.reduce((n, [g]) => n + ((tr.defined || {})[g] || 0), 0) : 0;
     return html`
       <div class="gm" style="--gm:${col}">
-        <div class="gm-hero ${many ? "swipe" : ""}" @pointerdown=${(ev) => many && this._gmSwipe(s.entity, pts.length, ev)}
-             @pointerup=${(ev) => many && this._gmSwipe(s.entity, pts.length, ev)} @pointercancel=${() => { this._gmX = null; }}>
+        <div class="gm-hero ${many ? "swipe" : ""}" @pointerdown=${(ev) => many && this._gmSwipe(s, pts.length, ev)}
+             @pointerup=${(ev) => many && this._gmSwipe(s, pts.length, ev)} @pointercancel=${() => { this._gmX = null; }}>
           ${a.image ? html`<img class="gm-art" src=${a.image} alt="" draggable="false">` : nothing}
           <div class="gm-total"><b>${hm(played)}</b>
             <span>${many ? `${pt.name}${pt.from ? ` · from ${pt.from.toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}` : "played in total"}</span>
             <small>${many ? `${hm(total)} in total · ` : ""}${pt.cur ? (live.playing ? "Playing now" : `Last played ${lastTxt}`) : "Finished"}</small></div>
         </div>
         ${many ? html`<div class="gm-dots">${pts.map((p, i) => html`<button aria-label=${p.name} style="--gm:${p.color}"
-            class=${p === pt ? "on" : ""} @click=${() => { this._gmPt = { ...this._gmPt, [s.entity]: i }; this.requestUpdate(); }}></button>`)}</div>` : nothing}
+            class=${p === pt ? "on" : ""} @click=${() => this._gmShow(s, i)}></button>`)}</div>` : nothing}
         <div class="gm-stats">
           <div><small>This week</small><b>${hm(week)}</b><span>of ${hm(played)}</span></div>
           ${tr ? html`<div><small>Trophies</small><b>${got}<i> of ${all}</i></b><span>${tr.progress ?? 0}% complete</span></div>` : nothing}
@@ -4519,6 +4546,8 @@ class OverlookPiece extends OverlookShow {
     loadFonts();
     this.style.height = "100%";   // fill the grid cell HA sizes for the card
     PIECES++;
+    this._gmRedraw = this._gmRedraw || (() => this.requestUpdate());
+    window.addEventListener("meridian-gm", this._gmRedraw);
     if (!SCROLL_HOOKED) {
       SCROLL_HOOKED = true;
       window.addEventListener("scroll", () => { LAST_SCROLL = performance.now(); }, { capture: true, passive: true });
@@ -4527,6 +4556,7 @@ class OverlookPiece extends OverlookShow {
 
   disconnectedCallback() {
     SCHEME_FOLLOWERS.delete(this);
+    window.removeEventListener("meridian-gm", this._gmRedraw);
     LitElement.prototype.disconnectedCallback.call(this);
     PIECES--;
   }

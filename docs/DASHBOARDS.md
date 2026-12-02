@@ -304,7 +304,8 @@ the section. The first playthrough runs from the start in the section's `color`.
 on the latest; swiping the cover tile (or tapping the dots under it) moves between them, and each
 has its own hours, accent colour, this-week figure and bars (an hour counts for the playthrough
 that had started by its end). Trophies stay account-wide. GTA VI's second playthrough started
-2026-12-02 18:05 at 95.579 h, in sky blue `#4cc3f0`.
+2026-12-02 18:05 at 95.579 h, in sky blue `#4cc3f0`. The game's count pill and the pop-up's icon take the shown
+playthrough's colour; the choice is kept per browser (`meridian-gm-pt` in localStorage).
 
 ## Playback bar
 

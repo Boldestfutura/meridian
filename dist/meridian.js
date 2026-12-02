@@ -5945,7 +5945,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.48.1";
+var VERSION = "0.48.2";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
@@ -5957,6 +5957,31 @@ var definePhone = (name, cls) => {
   if (ALIASES) define(`overlook-${name}`, class extends cls {
   });
 };
+var GM_PICK = (() => {
+  try {
+    return JSON.parse(localStorage.getItem("meridian-gm-pt") || "{}");
+  } catch (e2) {
+    return {};
+  }
+})();
+var gmKeys = (s2) => ["", ...(s2.playthroughs || []).map((p2) => p2.start).sort((a2, b2) => new Date(a2) - new Date(b2))];
+function gmPick(s2) {
+  const keys = gmKeys(s2), i2 = keys.indexOf(GM_PICK[s2.entity]);
+  return i2 < 0 ? keys.length - 1 : i2;
+}
+function gmSetPick(s2, i2) {
+  GM_PICK[s2.entity] = gmKeys(s2)[i2];
+  try {
+    localStorage.setItem("meridian-gm-pt", JSON.stringify(GM_PICK));
+  } catch (e2) {
+  }
+  window.dispatchEvent(new CustomEvent("meridian-gm"));
+}
+function gmColor(s2) {
+  const pts = (s2.playthroughs || []).slice().sort((a2, b2) => new Date(a2.start) - new Date(b2.start));
+  const p2 = [{ color: s2.color }, ...pts][gmPick(s2)];
+  return p2 && p2.color || s2.color;
+}
 function rgbToHsl(r2, g2, b2) {
   r2 /= 255;
   g2 /= 255;
@@ -7419,13 +7444,17 @@ var OverlookShow = class extends dt {
           <span>${lo === hi ? lo : `${lo}\u2013${hi}`}${x3.unit != null ? x3.unit : e2.attributes.unit_of_measurement || ""}</span>
           <small>${x3.name}</small></button>`;
     });
+    const pillColor = (x3) => {
+      const g2 = (x3.popup && x3.popup.sections || []).find((s2) => s2.type === "game" && s2.playthroughs);
+      return g2 && gmColor(g2) || x3.color || "var(--accent)";
+    };
     const counts = (this._config.status || []).filter((x3) => x3.count).map((x3) => {
       const e2 = this._st(x3.entity);
       const v2 = e2 ? Number(e2.state) + this._gameLive(x3, e2).h : NaN;
       if (!isFinite(v2)) return J;
       const text = e2.attributes.unit_of_measurement === "h" ? `${Math.floor(v2)}h${Math.round(v2 % 1 * 60) ? ` ${Math.round(v2 % 1 * 60)}m` : ""}` : `${Math.round(v2)}`;
       return Z`
-        <button class="tab st count" style="--pill:${x3.color || "var(--accent)"}" @click=${() => this._open(x3.entity)}>
+        <button class="tab st count" style="--pill:${pillColor(x3)}" @click=${() => this._open(x3.entity)}>
           <ha-icon icon=${x3.icon || e2.attributes.icon}></ha-icon><span>${text}</span><small>${x3.name}</small></button>`;
     });
     return Z`<div class="status">${pills}${air}${counts}</div>`;
@@ -7589,7 +7618,11 @@ var OverlookShow = class extends dt {
              @touchstart=${(ev) => this._swStart(ev, close)} @touchmove=${(ev) => this._swMove(ev)} @touchend=${() => this._swEnd()} @touchcancel=${() => this._swEnd(true)}>
           <div class="grabber"></div>
           <div class="pop-head">
-            <span class="pop-ico"><ha-icon icon=${p2.icon}></ha-icon></span>
+            <span class="pop-ico" style=${(() => {
+      const g2 = p2.sections.find((s2) => s2.type === "game");
+      const c2 = g2 && (gmColor(g2) || g2.color);
+      return c2 ? `background:color-mix(in srgb, ${c2} 18%, transparent);color:${c2}` : "";
+    })()}><ha-icon icon=${p2.icon}></ha-icon></span>
             <span class="pop-title">${p2.title}</span>
             <button class="round small" title="Close" @click=${() => close()}><ha-icon icon="mdi:close"></ha-icon></button>
           </div>
@@ -7961,7 +7994,7 @@ var OverlookShow = class extends dt {
     });
   }
   // swipe the hero left or right to change playthrough
-  _gmSwipe(id, n2, ev) {
+  _gmSwipe(s2, n2, ev) {
     if (ev.type === "pointerdown") {
       this._gmX = ev.clientX;
       return;
@@ -7970,11 +8003,12 @@ var OverlookShow = class extends dt {
     const dx = ev.clientX - this._gmX;
     this._gmX = null;
     if (Math.abs(dx) < 40) return;
-    const cur = (this._gmPt || {})[id] ?? n2 - 1;
-    const to = Math.max(0, Math.min(n2 - 1, cur + (dx < 0 ? 1 : -1)));
-    if (to === cur) return;
+    const cur = gmPick(s2), to = Math.max(0, Math.min(n2 - 1, cur + (dx < 0 ? 1 : -1)));
+    if (to !== cur) this._gmShow(s2, to);
+  }
+  _gmShow(s2, i2) {
     fireHaptic("light");
-    this._gmPt = { ...this._gmPt, [id]: to };
+    gmSetPick(s2, i2);
     this.requestUpdate();
   }
   // A game's pop-up (the GTA VI pill): cover art and total played, this week against the total,
@@ -7990,7 +8024,7 @@ var OverlookShow = class extends dt {
     const live2 = this._gameLive(s2, e2);
     const total = (Number(e2.state) || 0) + live2.h;
     const pts = this._gamePts(s2, total, live2), many = pts.length > 1;
-    const pt = pts[Math.min(pts.length - 1, (this._gmPt || {})[s2.entity] ?? pts.length - 1)];
+    const pt = pts[Math.min(pts.length - 1, gmPick(s2))];
     const col = pt.color, days = pt.days, played = pt.hours;
     const mon = /* @__PURE__ */ new Date();
     mon.setHours(0, 0, 0, 0);
@@ -8012,8 +8046,8 @@ var OverlookShow = class extends dt {
     const all = tr ? grades.reduce((n2, [g2]) => n2 + ((tr.defined || {})[g2] || 0), 0) : 0;
     return Z`
       <div class="gm" style="--gm:${col}">
-        <div class="gm-hero ${many ? "swipe" : ""}" @pointerdown=${(ev) => many && this._gmSwipe(s2.entity, pts.length, ev)}
-             @pointerup=${(ev) => many && this._gmSwipe(s2.entity, pts.length, ev)} @pointercancel=${() => {
+        <div class="gm-hero ${many ? "swipe" : ""}" @pointerdown=${(ev) => many && this._gmSwipe(s2, pts.length, ev)}
+             @pointerup=${(ev) => many && this._gmSwipe(s2, pts.length, ev)} @pointercancel=${() => {
       this._gmX = null;
     }}>
           ${a2.image ? Z`<img class="gm-art" src=${a2.image} alt="" draggable="false">` : J}
@@ -8022,10 +8056,7 @@ var OverlookShow = class extends dt {
             <small>${many ? `${hm(total)} in total \xB7 ` : ""}${pt.cur ? live2.playing ? "Playing now" : `Last played ${lastTxt}` : "Finished"}</small></div>
         </div>
         ${many ? Z`<div class="gm-dots">${pts.map((p2, i2) => Z`<button aria-label=${p2.name} style="--gm:${p2.color}"
-            class=${p2 === pt ? "on" : ""} @click=${() => {
-      this._gmPt = { ...this._gmPt, [s2.entity]: i2 };
-      this.requestUpdate();
-    }}></button>`)}</div>` : J}
+            class=${p2 === pt ? "on" : ""} @click=${() => this._gmShow(s2, i2)}></button>`)}</div>` : J}
         <div class="gm-stats">
           <div><small>This week</small><b>${hm(week)}</b><span>of ${hm(played)}</span></div>
           ${tr ? Z`<div><small>Trophies</small><b>${got}<i> of ${all}</i></b><span>${tr.progress ?? 0}% complete</span></div>` : J}
@@ -10733,6 +10764,8 @@ var OverlookPiece = class extends OverlookShow {
     loadFonts();
     this.style.height = "100%";
     PIECES++;
+    this._gmRedraw = this._gmRedraw || (() => this.requestUpdate());
+    window.addEventListener("meridian-gm", this._gmRedraw);
     if (!SCROLL_HOOKED) {
       SCROLL_HOOKED = true;
       window.addEventListener("scroll", () => {
@@ -10742,6 +10775,7 @@ var OverlookPiece = class extends OverlookShow {
   }
   disconnectedCallback() {
     SCHEME_FOLLOWERS.delete(this);
+    window.removeEventListener("meridian-gm", this._gmRedraw);
     dt.prototype.disconnectedCallback.call(this);
     PIECES--;
   }
