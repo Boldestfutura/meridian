@@ -349,7 +349,15 @@
                         "color": "#f2549b",
                         "console": "media_player.living_room_playstation_5",
                         "session_start": "input_datetime.gta_session_start",
-                        "session_end": "input_datetime.gta_session_end"
+                        "session_end": "input_datetime.gta_session_end",
+                        "playthroughs": [
+                          {
+                            "name": "Playthrough 2",
+                            "start": "2026-12-02T18:05:00+11:00",
+                            "at": 95.579,
+                            "color": "#4cc3f0"
+                          }
+                        ]
                       }
                     ]
                   },

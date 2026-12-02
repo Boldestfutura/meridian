@@ -5945,7 +5945,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.47.4";
+var VERSION = "0.48.1";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
@@ -7914,6 +7914,7 @@ var OverlookShow = class extends dt {
     if (end && end > start && synced < end) return { h: (end - start) / 36e5, playing };
     return none;
   }
+  // hourly, so a playthrough that starts part way through a day splits that day
   async _loadGame(id) {
     const d0 = /* @__PURE__ */ new Date();
     d0.setHours(0, 0, 0, 0);
@@ -7923,37 +7924,74 @@ var OverlookShow = class extends dt {
         type: "recorder/statistics_during_period",
         start_time: d0.toISOString(),
         statistic_ids: [id],
-        period: "day",
-        types: ["change"]
+        period: "hour",
+        types: ["change", "state"]
       });
-      const byDay = {};
-      (r2[id] || []).forEach((x3) => {
-        byDay[new Date(x3.start).toDateString()] = Math.max(0, x3.change || 0);
-      });
-      const days = Array.from({ length: 7 }, (_2, i2) => {
-        const d2 = new Date(d0);
-        d2.setDate(d0.getDate() + i2);
-        return { d: d2, h: byDay[d2.toDateString()] || 0 };
-      });
-      this._game = Object.assign({}, this._game, { [id]: days });
+      const rows2 = r2[id] || [];
+      const hours = rows2.map((x3) => ({ t: new Date(x3.start), h: Math.max(0, x3.change || 0) }));
+      const last = rows2.length ? rows2[rows2.length - 1].state : null;
+      this._game = Object.assign({}, this._game, { [id]: { d0, hours, last } });
       this.requestUpdate();
     } catch (e2) {
       console.warn("overlook-show: game stats", e2);
     }
+  }
+  // A game's playthroughs, oldest first. `playthroughs` on the section lists the later ones as
+  // { name, start (ISO time), at (total hours when it started), color }; the first runs from the
+  // beginning in the section's own colour. Each gets its hours and its last-7-days bars.
+  _gamePts(s2, total, live2) {
+    const extra = (s2.playthroughs || []).map((p2) => ({ ...p2, from: new Date(p2.start) })).sort((a2, b2) => a2.from - b2.from);
+    const pts = [{ name: "Playthrough 1", from: null, at: 0, color: s2.color }, ...extra];
+    const g2 = (this._game || {})[s2.entity];
+    return pts.map((p2, i2) => {
+      const next = pts[i2 + 1], cur = !next;
+      const hours = Math.max(0, (next ? next.at : total) - (p2.at || 0));
+      const mine = (t3) => {
+        const end = t3.getTime() + 36e5;
+        return (!p2.from || end > p2.from) && (!next || end <= next.from);
+      };
+      const days = g2 ? Array.from({ length: 7 }, (_2, k2) => {
+        const d2 = new Date(g2.d0);
+        d2.setDate(g2.d0.getDate() + k2);
+        const h2 = g2.hours.filter((x3) => x3.t.toDateString() === d2.toDateString() && mine(x3.t)).reduce((n2, x3) => n2 + x3.h, 0);
+        const pending = g2.last != null ? Math.max(0, total - live2.h - g2.last) : 0;
+        return { d: d2, h: h2 + (cur && k2 === 6 ? pending + live2.h : 0) };
+      }) : [];
+      return { ...p2, name: p2.name || `Playthrough ${i2 + 1}`, color: p2.color || s2.color || "var(--accent)", hours, days, cur };
+    });
+  }
+  // swipe the hero left or right to change playthrough
+  _gmSwipe(id, n2, ev) {
+    if (ev.type === "pointerdown") {
+      this._gmX = ev.clientX;
+      return;
+    }
+    if (this._gmX == null) return;
+    const dx = ev.clientX - this._gmX;
+    this._gmX = null;
+    if (Math.abs(dx) < 40) return;
+    const cur = (this._gmPt || {})[id] ?? n2 - 1;
+    const to = Math.max(0, Math.min(n2 - 1, cur + (dx < 0 ? 1 : -1)));
+    if (to === cur) return;
+    fireHaptic("light");
+    this._gmPt = { ...this._gmPt, [id]: to };
+    this.requestUpdate();
   }
   // A game's pop-up (the GTA VI pill): cover art and total played, this week against the total,
   // when it was last played, a bar per day for the last week, and the game's trophies
   _popGame(s2) {
     const e2 = this._st(s2.entity);
     if (!e2) return J;
-    const a2 = e2.attributes, col = s2.color || "var(--accent)";
+    const a2 = e2.attributes;
     const hm = (h2) => {
       const m2 = Math.round(h2 * 60);
       return m2 < 60 ? `${m2}m` : `${Math.floor(m2 / 60)}h${m2 % 60 ? ` ${m2 % 60}m` : ""}`;
     };
     const live2 = this._gameLive(s2, e2);
     const total = (Number(e2.state) || 0) + live2.h;
-    const days = ((this._game || {})[s2.entity] || []).map((x3, i2, all2) => i2 === all2.length - 1 && live2.h ? { d: x3.d, h: x3.h + live2.h } : x3);
+    const pts = this._gamePts(s2, total, live2), many = pts.length > 1;
+    const pt = pts[Math.min(pts.length - 1, (this._gmPt || {})[s2.entity] ?? pts.length - 1)];
+    const col = pt.color, days = pt.days, played = pt.hours;
     const mon = /* @__PURE__ */ new Date();
     mon.setHours(0, 0, 0, 0);
     mon.setDate(mon.getDate() - (mon.getDay() + 6) % 7);
@@ -7974,12 +8012,22 @@ var OverlookShow = class extends dt {
     const all = tr ? grades.reduce((n2, [g2]) => n2 + ((tr.defined || {})[g2] || 0), 0) : 0;
     return Z`
       <div class="gm" style="--gm:${col}">
-        <div class="gm-hero">
-          ${a2.image ? Z`<img class="gm-art" src=${a2.image} alt="">` : J}
-          <div class="gm-total"><b>${hm(total)}</b><span>played in total</span><small>${live2.playing ? "Playing now" : `Last played ${lastTxt}`}</small></div>
+        <div class="gm-hero ${many ? "swipe" : ""}" @pointerdown=${(ev) => many && this._gmSwipe(s2.entity, pts.length, ev)}
+             @pointerup=${(ev) => many && this._gmSwipe(s2.entity, pts.length, ev)} @pointercancel=${() => {
+      this._gmX = null;
+    }}>
+          ${a2.image ? Z`<img class="gm-art" src=${a2.image} alt="" draggable="false">` : J}
+          <div class="gm-total"><b>${hm(played)}</b>
+            <span>${many ? `${pt.name}${pt.from ? ` \xB7 from ${pt.from.toLocaleDateString(void 0, { day: "numeric", month: "short" })}` : ""}` : "played in total"}</span>
+            <small>${many ? `${hm(total)} in total \xB7 ` : ""}${pt.cur ? live2.playing ? "Playing now" : `Last played ${lastTxt}` : "Finished"}</small></div>
         </div>
+        ${many ? Z`<div class="gm-dots">${pts.map((p2, i2) => Z`<button aria-label=${p2.name} style="--gm:${p2.color}"
+            class=${p2 === pt ? "on" : ""} @click=${() => {
+      this._gmPt = { ...this._gmPt, [s2.entity]: i2 };
+      this.requestUpdate();
+    }}></button>`)}</div>` : J}
         <div class="gm-stats">
-          <div><small>This week</small><b>${hm(week)}</b><span>of ${hm(total)}</span></div>
+          <div><small>This week</small><b>${hm(week)}</b><span>of ${hm(played)}</span></div>
           ${tr ? Z`<div><small>Trophies</small><b>${got}<i> of ${all}</i></b><span>${tr.progress ?? 0}% complete</span></div>` : J}
         </div>
         ${days.length ? Z`
@@ -10367,6 +10415,12 @@ var OverlookShow = class extends dt {
     .gm-hero { display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: 22px;
                background: color-mix(in srgb, var(--gm) 14%, var(--card)); }
     .gm-art { width: 92px; height: 92px; border-radius: 18px; object-fit: cover; flex: none; }
+    .gm-hero.swipe { touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+    .gm-hero, .gm-total b { transition: background 0.25s, color 0.25s; }
+    .gm-dots { display: flex; justify-content: center; gap: 8px; margin-top: -4px; }
+    .gm-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 4px; cursor: pointer;
+                      background: color-mix(in srgb, var(--muted) 45%, transparent); transition: width 0.2s, background 0.2s; }
+    .gm-dots button.on { width: 22px; background: var(--gm); }
     .gm-total { display: flex; flex-direction: column; min-width: 0; }
     .gm-total b { font-size: 34px; line-height: 1.05; font-weight: 700; color: color-mix(in srgb, var(--gm) 85%, var(--ink)); }
     .gm-total span { font-size: 14px; font-weight: 600; color: var(--muted); }

@@ -17,7 +17,7 @@ import { weatherPopup, wxSection, wxPill, wxAlert, wxMorning, wxBrief, WX_CSS } 
 import { detailPopup, detailSection, DETAIL_CSS } from "./detail.js";
 import { MeridianWeather } from "./weather-page.js";
 
-const VERSION = "0.47.4";
+const VERSION = "0.48.1";
 // Two builds come out of this one file (deploy.py): the room screens' full-screen card
 // (overlook-show) and the HACS phone cards (dist/meridian.js, meridian-*). esbuild sets
 // MERIDIAN_BUILD to "show" or "phone"; served as it is, the file registers everything.
@@ -1733,20 +1733,56 @@ class OverlookShow extends LitElement {
     return none;
   }
 
+  // hourly, so a playthrough that starts part way through a day splits that day
   async _loadGame(id) {
     const d0 = new Date(); d0.setHours(0, 0, 0, 0); d0.setDate(d0.getDate() - 6);
     try {
       const r = await this.hass.callWS({ type: "recorder/statistics_during_period", start_time: d0.toISOString(),
-        statistic_ids: [id], period: "day", types: ["change"] });
-      const byDay = {};
-      (r[id] || []).forEach((x) => { byDay[new Date(x.start).toDateString()] = Math.max(0, x.change || 0); });
-      const days = Array.from({ length: 7 }, (_, i) => {
-        const d = new Date(d0); d.setDate(d0.getDate() + i);
-        return { d, h: byDay[d.toDateString()] || 0 };
-      });
-      this._game = Object.assign({}, this._game, { [id]: days });
+        statistic_ids: [id], period: "hour", types: ["change", "state"] });
+      const rows = r[id] || [];
+      const hours = rows.map((x) => ({ t: new Date(x.start), h: Math.max(0, x.change || 0) }));
+      // the total at the end of the last compiled hour: anything since is not in the rows yet
+      const last = rows.length ? rows[rows.length - 1].state : null;
+      this._game = Object.assign({}, this._game, { [id]: { d0, hours, last } });
       this.requestUpdate();
     } catch (e) { console.warn("overlook-show: game stats", e); }
+  }
+
+  // A game's playthroughs, oldest first. `playthroughs` on the section lists the later ones as
+  // { name, start (ISO time), at (total hours when it started), color }; the first runs from the
+  // beginning in the section's own colour. Each gets its hours and its last-7-days bars.
+  _gamePts(s, total, live) {
+    const extra = (s.playthroughs || []).map((p) => ({ ...p, from: new Date(p.start) })).sort((a, b) => a.from - b.from);
+    const pts = [{ name: "Playthrough 1", from: null, at: 0, color: s.color }, ...extra];
+    const g = (this._game || {})[s.entity];
+    return pts.map((p, i) => {
+      const next = pts[i + 1], cur = !next;
+      const hours = Math.max(0, (next ? next.at : total) - (p.at || 0));
+      // an hour belongs to the playthrough that had started by its end
+      const mine = (t) => { const end = t.getTime() + 3600000; return (!p.from || end > p.from) && (!next || end <= next.from); };
+      const days = g ? Array.from({ length: 7 }, (_, k) => {
+        const d = new Date(g.d0); d.setDate(g.d0.getDate() + k);
+        const h = g.hours.filter((x) => x.t.toDateString() === d.toDateString() && mine(x.t)).reduce((n, x) => n + x.h, 0);
+        // today also takes what Sony added since the last compiled hour, and the live session
+        const pending = g.last != null ? Math.max(0, total - live.h - g.last) : 0;
+        return { d, h: h + (cur && k === 6 ? pending + live.h : 0) };
+      }) : [];
+      return { ...p, name: p.name || `Playthrough ${i + 1}`, color: p.color || s.color || "var(--accent)", hours, days, cur };
+    });
+  }
+
+  // swipe the hero left or right to change playthrough
+  _gmSwipe(id, n, ev) {
+    if (ev.type === "pointerdown") { this._gmX = ev.clientX; return; }
+    if (this._gmX == null) return;
+    const dx = ev.clientX - this._gmX; this._gmX = null;
+    if (Math.abs(dx) < 40) return;
+    const cur = (this._gmPt || {})[id] ?? n - 1;
+    const to = Math.max(0, Math.min(n - 1, cur + (dx < 0 ? 1 : -1)));
+    if (to === cur) return;
+    fireHaptic("light");
+    this._gmPt = { ...this._gmPt, [id]: to };
+    this.requestUpdate();
   }
 
   // A game's pop-up (the GTA VI pill): cover art and total played, this week against the total,
@@ -1754,12 +1790,14 @@ class OverlookShow extends LitElement {
   _popGame(s) {
     const e = this._st(s.entity);
     if (!e) return nothing;
-    const a = e.attributes, col = s.color || "var(--accent)";
+    const a = e.attributes;
     const hm = (h) => { const m = Math.round(h * 60); return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60 ? ` ${m % 60}m` : ""}`; };
     const live = this._gameLive(s, e);
     const total = (Number(e.state) || 0) + live.h;
-    // today's bar and this week take the live session too
-    const days = ((this._game || {})[s.entity] || []).map((x, i, all) => (i === all.length - 1 && live.h ? { d: x.d, h: x.h + live.h } : x));
+    // the shown playthrough (the latest unless swiped); today's bar takes the live session too
+    const pts = this._gamePts(s, total, live), many = pts.length > 1;
+    const pt = pts[Math.min(pts.length - 1, (this._gmPt || {})[s.entity] ?? pts.length - 1)];
+    const col = pt.color, days = pt.days, played = pt.hours;
     // Monday starts the week
     const mon = new Date(); mon.setHours(0, 0, 0, 0); mon.setDate(mon.getDate() - ((mon.getDay() + 6) % 7));
     const week = days.filter((x) => x.d >= mon).reduce((n, x) => n + x.h, 0);
@@ -1779,12 +1817,17 @@ class OverlookShow extends LitElement {
     const all = tr ? grades.reduce((n, [g]) => n + ((tr.defined || {})[g] || 0), 0) : 0;
     return html`
       <div class="gm" style="--gm:${col}">
-        <div class="gm-hero">
-          ${a.image ? html`<img class="gm-art" src=${a.image} alt="">` : nothing}
-          <div class="gm-total"><b>${hm(total)}</b><span>played in total</span><small>${live.playing ? "Playing now" : `Last played ${lastTxt}`}</small></div>
+        <div class="gm-hero ${many ? "swipe" : ""}" @pointerdown=${(ev) => many && this._gmSwipe(s.entity, pts.length, ev)}
+             @pointerup=${(ev) => many && this._gmSwipe(s.entity, pts.length, ev)} @pointercancel=${() => { this._gmX = null; }}>
+          ${a.image ? html`<img class="gm-art" src=${a.image} alt="" draggable="false">` : nothing}
+          <div class="gm-total"><b>${hm(played)}</b>
+            <span>${many ? `${pt.name}${pt.from ? ` · from ${pt.from.toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : ""}` : "played in total"}</span>
+            <small>${many ? `${hm(total)} in total · ` : ""}${pt.cur ? (live.playing ? "Playing now" : `Last played ${lastTxt}`) : "Finished"}</small></div>
         </div>
+        ${many ? html`<div class="gm-dots">${pts.map((p, i) => html`<button aria-label=${p.name} style="--gm:${p.color}"
+            class=${p === pt ? "on" : ""} @click=${() => { this._gmPt = { ...this._gmPt, [s.entity]: i }; this.requestUpdate(); }}></button>`)}</div>` : nothing}
         <div class="gm-stats">
-          <div><small>This week</small><b>${hm(week)}</b><span>of ${hm(total)}</span></div>
+          <div><small>This week</small><b>${hm(week)}</b><span>of ${hm(played)}</span></div>
           ${tr ? html`<div><small>Trophies</small><b>${got}<i> of ${all}</i></b><span>${tr.progress ?? 0}% complete</span></div>` : nothing}
         </div>
         ${days.length ? html`
@@ -4161,6 +4204,12 @@ class OverlookShow extends LitElement {
     .gm-hero { display: flex; gap: 14px; align-items: center; padding: 12px; border-radius: 22px;
                background: color-mix(in srgb, var(--gm) 14%, var(--card)); }
     .gm-art { width: 92px; height: 92px; border-radius: 18px; object-fit: cover; flex: none; }
+    .gm-hero.swipe { touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+    .gm-hero, .gm-total b { transition: background 0.25s, color 0.25s; }
+    .gm-dots { display: flex; justify-content: center; gap: 8px; margin-top: -4px; }
+    .gm-dots button { width: 8px; height: 8px; padding: 0; border: 0; border-radius: 4px; cursor: pointer;
+                      background: color-mix(in srgb, var(--muted) 45%, transparent); transition: width 0.2s, background 0.2s; }
+    .gm-dots button.on { width: 22px; background: var(--gm); }
     .gm-total { display: flex; flex-direction: column; min-width: 0; }
     .gm-total b { font-size: 34px; line-height: 1.05; font-weight: 700; color: color-mix(in srgb, var(--gm) 85%, var(--ink)); }
     .gm-total span { font-size: 14px; font-weight: 600; color: var(--muted); }

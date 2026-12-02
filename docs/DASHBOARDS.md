@@ -294,8 +294,17 @@ Its pop-up is a `game` section (`_popGame`, `{"type": "game", "entity": ..., "co
 cover art and total, this week (from Monday) against the total, when it was last played, a bar per
 day for the last 7 days, and the game's trophies by grade with Sony's completion percentage. The
 days come from the recorder's long-term statistics (`recorder/statistics_during_period`, period
-day, type change), so they only start from 2026-11-24, when the sensor was made. The script also
+hour, types change and state), so they only start from 2026-11-24, when the sensor was made; play
+Sony added since the last compiled hour is counted into today. The script also
 returns `image` (the game's art) and `trophies` (Sony's `/trophy/v1/users/me/trophyTitles`).
+
+Sony can't tell a new playthrough from carrying on, so they are listed by hand:
+`playthroughs: [{ "name", "start" (ISO time), "at" (total hours when it started), "color" }]` on
+the section. The first playthrough runs from the start in the section's `color`. The pop-up opens
+on the latest; swiping the cover tile (or tapping the dots under it) moves between them, and each
+has its own hours, accent colour, this-week figure and bars (an hour counts for the playthrough
+that had started by its end). Trophies stay account-wide. GTA VI's second playthrough started
+2026-12-02 18:05 at 95.579 h, in sky blue `#4cc3f0`.
 
 ## Playback bar
 
