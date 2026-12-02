@@ -143,7 +143,8 @@ backups in `~/.config/ha/*.deleted-2026-11-11.json`.
     schedule, the right view for the time and the widgets back when it ends.
     Same widgets as the kitchen. KS's full-screen Now Playing is OFF here: it has no night
     exception and would cover the night clock with Sleep Sounds all night.
-  - Brightness is KS's adaptive brightness (5% at 5 lx or less, 80% from 300 lx); Android's
+  - Brightness is KS's adaptive brightness on a lux log scale: 5% at 5 lx or less, ~60% by 7 lx,
+    90% by 15 lx, full at 200 lx (curve points 0.1/0.6 and 0.3/0.9, set 2026-12-03 so dawn isn't dim); Android's
     own auto brightness is off and `automation.master_bedroom_echo_brightness` is turned off.
   - `binary_sensor.bedroom_dark` now reads `sensor.bedroom_echo_ambient_light` (Pip and the
     climate alert still use it). The dock lost `photos` and `night` (KS's now).
