@@ -1346,6 +1346,11 @@
                         "entity": "binary_sensor.any_plant_needs_water",
                         "name": "Needs water",
                         "icon": "mdi:watering-can"
+                      },
+                      {
+                        "entity": "button.soil_moisture_sensor_1_identify",
+                        "name": "Identify",
+                        "icon": "mdi:map-marker-radius"
                       }
                     ]
                   }
@@ -1396,6 +1401,11 @@
                         "entity": "binary_sensor.any_plant_needs_water",
                         "name": "Needs water",
                         "icon": "mdi:watering-can"
+                      },
+                      {
+                        "entity": "button.moisture_sensor_2_identify",
+                        "name": "Identify",
+                        "icon": "mdi:map-marker-radius"
                       }
                     ]
                   }
