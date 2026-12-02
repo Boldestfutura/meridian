@@ -17,7 +17,7 @@ import { weatherPopup, wxSection, wxPill, wxAlert, wxMorning, wxBrief, WX_CSS } 
 import { detailPopup, detailSection, DETAIL_CSS } from "./detail.js";
 import { MeridianWeather } from "./weather-page.js";
 
-const VERSION = "0.48.2";
+const VERSION = "0.48.3";
 // Two builds come out of this one file (deploy.py): the room screens' full-screen card
 // (overlook-show) and the HACS phone cards (dist/meridian.js, meridian-*). esbuild sets
 // MERIDIAN_BUILD to "show" or "phone"; served as it is, the file registers everything.
@@ -1924,7 +1924,8 @@ class OverlookShow extends LitElement {
     }
     const s = e.state;
     if (s === "unavailable") return "Unavailable";
-    if (s === "unknown") return dom === "button" ? "Press" : "–";
+    if (dom === "button") return "Press";   // a button's state is only when it was last pressed
+    if (s === "unknown") return "–";
     if (dom === "person" || dom === "device_tracker") return s === "home" ? "Home" : s === "not_home" ? "Away" : s;
     if (dom === "update") return s === "on" ? `${a.latest_version} available` : `Up to date · ${a.installed_version}`;
     if (dom === "binary_sensor") {

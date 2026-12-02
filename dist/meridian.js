@@ -5945,7 +5945,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.48.2";
+var VERSION = "0.48.3";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
@@ -8124,7 +8124,8 @@ var OverlookShow = class extends dt {
     }
     const s2 = e2.state;
     if (s2 === "unavailable") return "Unavailable";
-    if (s2 === "unknown") return dom === "button" ? "Press" : "\u2013";
+    if (dom === "button") return "Press";
+    if (s2 === "unknown") return "\u2013";
     if (dom === "person" || dom === "device_tracker") return s2 === "home" ? "Home" : s2 === "not_home" ? "Away" : s2;
     if (dom === "update") return s2 === "on" ? `${a2.latest_version} available` : `Up to date \xB7 ${a2.installed_version}`;
     if (dom === "binary_sensor") {
