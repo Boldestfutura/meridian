@@ -17,7 +17,7 @@ import { weatherPopup, wxSection, wxPill, wxAlert, wxMorning, wxBrief, WX_CSS } 
 import { detailPopup, detailSection, DETAIL_CSS } from "./detail.js";
 import { MeridianWeather } from "./weather-page.js";
 
-const VERSION = "0.50.0";
+const VERSION = "0.50.2";
 // Two builds come out of this one file (deploy.py): the room screens' full-screen card
 // (overlook-show) and the HACS phone cards (dist/meridian.js, meridian-*). esbuild sets
 // MERIDIAN_BUILD to "show" or "phone"; served as it is, the file registers everything.
@@ -3655,6 +3655,10 @@ class OverlookShow extends LitElement {
     .tile.on .tile-ico { background: var(--warm); color: #fff; }
     .tile.on:not(.light-tile) .tile-ico { background: var(--accent); }
     .plant .tile-ico { background: rgba(63, 143, 99, 0.14); color: #3f8f63; }
+    /* ha-icon is a line box (22.4px tall for a 20px glyph), which drops the glyph 1.4px below centre */
+    .tile-ico ha-icon { display: flex; }
+    /* mdi:air-humidifier is drawn 1px low (y 4-22 of 24) with its weight on the left */
+    ha-icon[icon="mdi:air-humidifier"] { translate: 0.5px -0.8px; }
     .tile-text { display: flex; flex-direction: column; min-width: 0; }
     .tile-name { font-weight: 600; font-size: 15px; }
     .tile-text .muted { font-size: 13px; }

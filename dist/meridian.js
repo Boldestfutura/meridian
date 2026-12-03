@@ -6286,7 +6286,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.50.0";
+var VERSION = "0.50.2";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
@@ -10211,6 +10211,10 @@ var OverlookShow = class extends dt {
     .tile.on .tile-ico { background: var(--warm); color: #fff; }
     .tile.on:not(.light-tile) .tile-ico { background: var(--accent); }
     .plant .tile-ico { background: rgba(63, 143, 99, 0.14); color: #3f8f63; }
+    /* ha-icon is a line box (22.4px tall for a 20px glyph), which drops the glyph 1.4px below centre */
+    .tile-ico ha-icon { display: flex; }
+    /* mdi:air-humidifier is drawn 1px low (y 4-22 of 24) with its weight on the left */
+    ha-icon[icon="mdi:air-humidifier"] { translate: 0.5px -0.8px; }
     .tile-text { display: flex; flex-direction: column; min-width: 0; }
     .tile-name { font-weight: 600; font-size: 15px; }
     .tile-text .muted { font-size: 13px; }
