@@ -2007,6 +2007,11 @@ var TABLET_CSS = o`
   .tablet .rm-grid.row::-webkit-scrollbar { display:none; } .tablet .rm-grid.row > .rt { scroll-snap-align:start; }
   .tablet .rm-card.shop2 { flex:0 1 auto; min-height:150px; max-height:360px; overflow:hidden; gap:6px; }
   .tablet .sh2-list { flex:1; min-height:0; overflow-y:auto; scrollbar-width:none; display:flex; flex-direction:column; }
+  /* a soft fade at the bottom while items are hidden below; none when the list fits or is scrolled to the end
+     (a scroll timeline is inactive when nothing overflows, so the animation doesn't apply) */
+  .tablet .sh2-list { animation:sh2-fade linear both; animation-timeline:scroll(self); }
+  @keyframes sh2-fade { 0%, 96% { -webkit-mask-image:linear-gradient(#000 calc(100% - 44px), transparent); mask-image:linear-gradient(#000 calc(100% - 44px), transparent); }
+    100% { -webkit-mask-image:none; mask-image:none; } }
   .tablet .sh2-i { display:flex; align-items:center; gap:4px; font-size:17px; }
   .tablet .sh2-i .box { width:22px; height:22px; border-radius:7px; border:2px solid var(--muted); background:none; flex:none; padding:0; margin:3px 8px 3px 0; }
   .tablet .sh2-name { flex:1; min-width:0; border:0; background:none; font:inherit; color:var(--ink); text-align:left; padding:2px 0; line-height:1.25;
@@ -5948,7 +5953,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.48.5";
+var VERSION = "0.48.6";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
