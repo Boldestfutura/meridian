@@ -171,6 +171,7 @@ CARD.update({
     "clock": "kitchen",                       # timer.kitchen_timer behind the Timer button
     "ks_timers": "ks_kitchen_display",        # Main's timer presets start the kiosk's own timers
     "tablet_tv": "media_player.living_room",  # its Plex art comes from /local/nowplaying
+    "plex_deck": "sensor.plex_on_deck",       # Plex On Deck + Recently Added (tools/ha/plex_ondeck.py), tap the Apple TV card
     # a game being played takes the TV tile (PS5 via PlayStation Network, the Bazzite PC via Steam)
     "tablet_games": [
         {"name": "PS5", "entity": "media_player.living_room_playstation_5"},

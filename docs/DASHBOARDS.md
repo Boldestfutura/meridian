@@ -40,10 +40,19 @@ other dashboard is built from Meridian cards in HA's editor, from the same JS fi
 **Kitchen Show config keys** (`show.CARD`):
 - `tablet_quick`: the Home page's Scenes, in order. Only `scene.` and `script.` entries show;
   each is `{entity, name, icon}`. The kitchen timer has its own card beside the shopping list.
-- `tablet_players`: the Media page's speakers, down its right side; tap one to control it.
-  `volume` sends volume to another entity (the Apple TV's goes to the amp); `follows` makes a
-  player on its TV input count as playing only while the one it follows is.
-- `tablet_tv`: the player whose Plex art and episode names the Media page's now-playing card uses.
+- `tablet_players`: the Media page's speakers. Since 0.50.0 every playing speaker is its own card
+  (play/pause, volume −/+) beside a big Apple TV card, and idle ones are chips in a dashed card;
+  "Pause all" in the header pauses everything. Tapping a card's empty space opens its music sheet
+  (now playing, Up next from `music_assistant.get_queue`, "Play here" playlists, and "Play the
+  same on" join chips). `volume` sends volume to another entity (the Apple TV's goes to the amp);
+  `follows` makes a player on its TV input count as playing only while the one it follows is, and
+  tapping it opens On Deck instead.
+- `tablet_tv`: the player whose Plex art and episode names the Media page's TV card uses. Tapping
+  the TV card opens the Plex On Deck sheet.
+- `plex_deck`: `sensor.plex_on_deck` (On Deck + Recently Added, posters in `/local/nowplaying/deck/`).
+  A tap resumes with `plex://<server>/<key>?resume=1` on the Apple TV's Plex client
+  (`plex_client`, or the first `media_player.plex_*` named like the Apple TV), which only exists
+  while the Plex app is open; without it the tap opens the Plex app first.
 - `climate`: the heat pump on the Home page. `rooms[].group` (or a room's only light) gives Home its
   light tiles; `status` people and alerts give the header bubbles.
 - `scheme`: `sun.sun` switches light and dark with sunrise and sunset.

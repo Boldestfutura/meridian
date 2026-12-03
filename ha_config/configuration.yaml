@@ -239,6 +239,19 @@ command_line:
       icon: mdi:tablet-dashboard
       json_attributes:
         - listings
+  # Plex On Deck and Recently Added for the kitchen display's Media page (tools/ha/plex_ondeck.py)
+  - sensor:
+      name: "Plex On Deck"
+      unique_id: plex_on_deck
+      command: "python3 /config/scripts/plex_ondeck.py"
+      scan_interval: 600
+      command_timeout: 60
+      value_template: "{{ value_json.n }}"
+      icon: mdi:television-play
+      json_attributes:
+        - server
+        - deck
+        - recent
 
 # Meridian weather page: next-hour rain from Pirate Weather (the URL, key included, is in secrets.yaml)
 rest:

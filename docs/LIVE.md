@@ -117,7 +117,11 @@ backups in `~/.config/ha/*.deleted-2026-11-11.json`.
 - **Feeds the pages read:** `/local/norish/plan.json` (`tools/ha/norish_plan.py`, the week's
   meal plan) and `/local/nowplaying/index.json` (`tools/ha/plex_art.py`, Plex background and
   logo per show or film, fetched when the Apple TV starts something new). Plex's URL and token
-  are in `/config/.plex.json` (mode 600), never in the repo.
+  are in `/config/.plex.json` (mode 600), never in the repo. `sensor.plex_on_deck` (command_line,
+  every 10 min, `tools/ha/plex_ondeck.py` copied to `/config/scripts/`) carries Plex On Deck and
+  Recently Added for the Media page's On Deck sheet, with posters in `/local/nowplaying/deck/`.
+- **Plex integration** (added 2026-12-03, server at Sol's tailnet IP): the Apple TV's Plex
+  `media_player` only appears while the Plex app is open on it.
 
 **Master Bedroom Echo Show** `master-bedroom-echo-show` (Echo Show 5 2nd gen, 788x394): Meridian screen cards (`meridian-dock`, large button, large sensor, calendar, media, playlists), edited in HA. Replaced Bedroom Show (`ha-show-bedroom`) on 2026-11-10; the `bedside` options below now live on its `meridian-dock`
 - Runs in **Kiosk Satellite** since 2026-11-21 (KS 2026.11.23 armeabi-v7a, on R0rt1z2's

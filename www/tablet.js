@@ -778,28 +778,198 @@ function nowCard(c, p) {
     </div>`;
 }
 
-// Media: laid out like a Rooms tab. The chosen player and the playlists on the left; every
-// speaker in the house down the right, tap one to control it.
+// Media: every speaker is a card. The Apple TV takes the left half (tap it for Plex On Deck); each
+// other speaker with something on is a card with play/pause and volume (tap it for its pop-up); the
+// idle ones share a card. More cards than fit scroll.
+const PLAY_ON = ["playing", "paused"];
+function mpos(e) {
+  const a = e.attributes, dur = a.media_duration || 0;
+  let pos = a.media_position || 0;
+  if (e.state === "playing" && a.media_position_updated_at) pos += (Date.now() - new Date(a.media_position_updated_at).getTime()) / 1000;
+  return { pos: Math.max(0, dur ? Math.min(dur, pos) : pos), dur };
+}
+const mmss = (s) => { s = Math.max(0, Math.floor(s)); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = String(s % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${x}` : `${m}:${x}`; };
+function volCtl(c, p, cls = "") {
+  const vid = volEntity(c, p.entity), va = ((c._st(vid) || c._st(p.entity)) || {}).attributes || {};
+  if (va.volume_level == null) return nothing;
+  const step = (d) => c._call("media_player", "volume_set", { entity_id: vid,
+    volume_level: Math.min(1, Math.max(0, Math.round((va.volume_level + d) * 100) / 100)) });
+  return html`<div class="mb-vol ${cls}">
+    <button class="round small" title="Quieter" @click=${() => step(-0.02)}><ha-icon icon="mdi:minus"></ha-icon></button>
+    <b>${Math.round(va.volume_level * 100)}%</b>
+    <button class="round small" title="Louder" @click=${() => step(0.02)}><ha-icon icon="mdi:plus"></ha-icon></button></div>`;
+}
+// Music Assistant only skips its own queue; Spotify Connect or AirPlay on the speaker skips through its own player
+const skipOn = (c, p, e) => p.native && e.attributes.source !== "Music Assistant Queue" && c._st(p.native) ? p.native : p.entity;
+const tvSound = (p, e) => !!p.follows && /tv/i.test(e.attributes.source || e.attributes.media_title || "");
+const ppIcon = (e) => e.state === "playing" ? "mdi:pause" : "mdi:play";
+
+function tvCard(c, p) {
+  const e = quiet(c._st(p.entity)), a = e.attributes, on = PLAY_ON.includes(e.state);
+  const v = video(c, a), pic = (v && v.bg) || a.entity_picture, app = a.app_name || a.source || "";
+  const { pos, dur } = mpos(e);
+  const title = v ? (v.ep ? v.name : v.name) : c._title(a) || (["off", "standby"].includes(e.state) ? "Off" : "Nothing playing");
+  const sub = [app, v && v.ep ? `${v.ep.s ? `S${v.ep.s} ` : ""}E${v.ep.e} · ${v.ep.t}` : c._artist(a)].filter(Boolean).join(" · ");
+  const mp = (svc) => c._call("media_player", svc, { entity_id: p.entity });
+  return html`
+    <div class="mb-tv ${pic ? "" : "none"} ${on ? "" : "idle"}" style=${pic ? `--art:url('${pic}')` : ""}>
+      <button class="mb-hit" aria-label="Plex On Deck" @click=${() => openDeck(c)}></button>
+      <div class="mb-tv-in">
+        <div class="mb-tv-top"><span class="mb-chip"><ha-icon icon=${p.icon}></ha-icon>${p.name}</span>
+          ${c._config.plex_deck ? html`<span class="mb-chip soft">Tap for On Deck</span>` : nothing}</div>
+        <div class="mb-tv-foot">
+          ${sub ? html`<div class="mb-kick">${sub}</div>` : nothing}
+          <div class="mb-tv-title">${title}</div>
+          ${dur ? html`<div class="ctl2-prog"><span>${mmss(pos)}</span>${wave(pos / dur, e.state === "playing", "ctl2-track")}<span>−${mmss(dur - pos)}</span></div>` : nothing}
+          ${on ? html`<div class="mb-row">
+            <button class="round" title="Previous" @click=${() => mp("media_previous_track")}><ha-icon icon="mdi:skip-previous"></ha-icon></button>
+            <button class="round play" @click=${() => mp("media_play_pause")}><ha-icon icon=${ppIcon(e)}></ha-icon></button>
+            <button class="round" title="Next" @click=${() => mp("media_next_track")}><ha-icon icon="mdi:skip-next"></ha-icon></button>
+            <span class="mb-gap"></span>${volCtl(c, p)}</div>` : nothing}
+        </div>
+      </div>
+    </div>`;
+}
+
+function spkCard(c, p) {
+  const e = quiet(c._st(p.entity)), a = e.attributes, tv = tvSound(p, e), pic = !tv && a.entity_picture;
+  return html`
+    <div class="card mb-spk ${e.state === "playing" ? "on" : "paused"}">
+      <button class="mb-hit" aria-label=${p.name} @click=${() => tv ? openDeck(c) : openMusic(c, p.entity)}></button>
+      <div class="mb-spk-in">
+        <div class="mb-spk-top">
+          <span class="mb-art" style=${pic ? `background-image:url('${pic}')` : ""}>${pic ? nothing : html`<ha-icon icon=${p.icon}></ha-icon>`}</span>
+          <span class="mb-spk-t"><small>${p.name}</small><b>${tv ? "TV sound" : c._title(a)}</b><span>${tv ? "With the Apple TV" : c._artist(a)}</span></span>
+        </div>
+        <div class="mb-row">
+          <button class="round" @click=${() => c._call("media_player", "media_play_pause", { entity_id: p.entity })}><ha-icon icon=${ppIcon(e)}></ha-icon></button>
+          <span class="mb-gap"></span>${volCtl(c, p, "sm")}</div>
+      </div>
+    </div>`;
+}
+
+function gameCard(g) {
+  return html`<div class="card mb-spk on game"><div class="mb-spk-in"><div class="mb-spk-top">
+    <span class="mb-art" style=${g.bg ? `background-image:url('${g.bg}')` : ""}>${g.bg ? nothing : html`<ha-icon icon="mdi:controller"></ha-icon>`}</span>
+    <span class="mb-spk-t"><small>${g.name}</small><b>${g.title}</b><span>Gaming</span></span></div></div></div>`;
+}
+
 function mediaPage(c) {
   const ps = players(c);
   if (!ps.length) return nothing;
-  const act = ps.find((p) => p.entity === c._tAct) || ps.find((p) => live(c, p.entity)) || ps[0];
-  const n = ps.filter((p) => live(c, p.entity)).length;
-  const pl = c._playlists(), g = game(c);
+  const tvp = ps.find((p) => p.entity === c._config.tablet_tv);
+  const others = ps.filter((p) => p !== tvp);
+  const has = (p) => { const e = quiet(c._st(p.entity)); return PLAY_ON.includes(e.state) && (c._title(e.attributes) || tvSound(p, e)); };
+  const act = others.filter(has).sort((x, y) => (c._st(y.entity).state === "playing") - (c._st(x.entity).state === "playing"));
+  const idle = others.filter((p) => !act.includes(p));
+  const g = game(c), n = ps.filter((p) => live(c, p.entity)).length;
+  const pauseAll = () => c._call("media_player", "media_pause", { entity_id: ps.filter((p) => c._st(p.entity).state === "playing").map((p) => p.entity) });
   return html`
-    <div class="m-rooms m-media">
-      <div class="rm-chips"><div class="pg-hi">Media${n ? html`<span class="rm-count">${n} playing</span>` : nothing}</div></div>
-      <div class="rm-body">
-        <div class="rm-main">
-          ${nowCard(c, act)}
-          ${pl === nothing ? nothing : html`<div class="rm-sec md-pl">${pl}</div>`}
+    <div class="m-rooms m-media mb">
+      <div class="rm-chips"><div class="pg-hi">Media${n ? html`<span class="rm-count">${n} playing</span>` : nothing}</div>
+        ${n ? html`<button class="rm-off mb-all" @click=${pauseAll}>Pause all</button>` : nothing}</div>
+      <div class="mb-grid">
+        ${tvp ? tvCard(c, tvp) : nothing}
+        ${g ? gameCard(g) : nothing}
+        ${act.map((p) => spkCard(c, p))}
+        ${idle.length ? html`<div class="mb-idle"><small>Idle</small>
+          <div class="mb-idle-l">${idle.map((p) => html`<button class="chip" @click=${() => openMusic(c, p.entity)}><ha-icon icon=${p.icon}></ha-icon>${p.name}</button>`)}</div>
+          <span class="mb-gap"></span><span class="mb-hint">Tap a speaker to start a playlist on it</span></div>` : nothing}
+      </div>
+    </div>`;
+}
+
+// a speaker's pop-up: what's on, its controls, what's next, the playlists to start on it, and the
+// speakers to play the same on (Music Assistant groups them)
+function openMusic(c, id) {
+  redraw(c, { _tMusic: id, _tNext: null });
+  c.hass.callWS({ type: "execute_script", sequence: [{ action: "music_assistant.get_queue", target: { entity_id: id }, response_variable: "q" }, { stop: "", response_variable: "q" }] })
+    .then((r) => { const q = ((r.response || {})[id]) || {}; const it = q.next_item || {}; const m = it.media_item || it;
+      if (c._tMusic === id) redraw(c, { _tNext: m.name ? { name: m.name, sub: (m.artists || []).map((x) => x.name).join(", ") || it.name } : null }); })
+    .catch(() => {});
+}
+function musicSheet(c) {
+  const id = c._tMusic, p = id && players(c).find((x) => x.entity === id);
+  if (!p) return nothing;
+  const e = quiet(c._st(id)), a = e.attributes, title = c._title(a), on = PLAY_ON.includes(e.state) && title;
+  const { pos, dur } = mpos(e), pic = a.entity_picture;
+  const lists = (((c._st(c._config.playlists) || {}).attributes || {}).items) || [];
+  const members = a.group_members || [];
+  const mates = players(c).filter((x) => x.entity !== id && x.entity !== c._config.tablet_tv && !x.follows);
+  const call = (svc, extra = {}) => c._call("media_player", svc, { entity_id: id, ...extra });
+  return html`
+    <div class="scrim" @click=${() => shut(c, { _tMusic: null })}>
+      <div class="sheet card mb-sheet" @click=${(ev) => ev.stopPropagation()}>
+        <div class="mb-sh-main">
+          <div class="mb-sh-head"><small>${p.name}</small><button class="round small" @click=${() => shut(c, { _tMusic: null })}><ha-icon icon="mdi:close"></ha-icon></button></div>
+          ${on ? html`
+            <div class="mb-sh-now"><span class="mb-art big" style=${pic ? `background-image:url('${pic}')` : ""}>${pic ? nothing : html`<ha-icon icon=${p.icon}></ha-icon>`}</span>
+              <div class="mb-sh-t"><b>${title}</b><span>${[c._artist(a), a.media_album_name].filter(Boolean).join(" · ")}</span>
+                ${dur ? html`<div class="ctl2-prog"><span>${mmss(pos)}</span>${wave(pos / dur, e.state === "playing", "ctl2-track")}<span>${mmss(dur)}</span></div>` : nothing}</div></div>
+            <div class="mb-row">
+              <button class="round" @click=${() => c._call("media_player", "media_previous_track", { entity_id: skipOn(c, p, e) })}><ha-icon icon="mdi:skip-previous"></ha-icon></button>
+              <button class="round play" @click=${() => call("media_play_pause")}><ha-icon icon=${ppIcon(e)}></ha-icon></button>
+              <button class="round" @click=${() => c._call("media_player", "media_next_track", { entity_id: skipOn(c, p, e) })}><ha-icon icon="mdi:skip-next"></ha-icon></button>
+              <span class="mb-gap"></span>${volCtl(c, p)}</div>
+            ${c._tNext ? html`<div class="mb-next"><small>Up next</small><b>${c._tNext.name}</b><span>${c._tNext.sub}</span></div>` : nothing}`
+          : html`<div class="mb-sh-empty"><b>Nothing playing on ${p.name}</b><span>Pick a playlist to start it here.</span></div>`}
         </div>
-        <div class="rm-side">
-          <div class="rm-h">Around the house</div>
-          ${g ? html`<div class="rm-np on"><span class="rm-np-art" style=${g.bg ? `background-image:url('${g.bg}')` : ""}>${g.bg ? nothing : html`<ha-icon icon="mdi:controller"></ha-icon>`}</span>
-            <span class="rm-np-t"><b>${g.title}</b><span>Gaming · ${g.name}</span></span></div>` : nothing}
-          ${ps.map((p) => npRow(c, p, quiet(c._st(p.entity)), { name: true, sel: p === act, pick: () => redraw(c, { _tAct: p.entity }) }))}
+        <div class="mb-sh-side">
+          <small>Play here</small>
+          <div class="mb-pl">${lists.map((l) => html`
+            <button class="mb-pl-i" @click=${() => { c._call("music_assistant", "play_media", { entity_id: id, media_id: l.uri, media_type: "playlist", enqueue: "replace" }); }}>
+              <span class="mb-art sm" style=${l.image ? `background-image:url('${c._u(l.image)}')` : ""}></span><span>${l.name}</span><ha-icon icon="mdi:play"></ha-icon></button>`)}</div>
+          ${on ? html`<small>Play the same on</small>
+            <div class="mb-grp">${mates.map((x) => { const inn = members.includes(x.entity);
+              return html`<button class="chip ${inn ? "on" : ""}" @click=${() => inn ? c._call("media_player", "unjoin", { entity_id: x.entity })
+                : call("join", { group_members: [x.entity] })}>${x.name}</button>`; })}</div>` : nothing}
         </div>
+      </div>
+    </div>`;
+}
+
+// Plex On Deck and Recently Added (sensor `plex_deck`, tools/ha/plex_ondeck.py). A tap resumes it on the
+// Apple TV through the Plex integration's client for it, which only exists while Plex is open there;
+// otherwise the tap opens Plex on the Apple TV and says to tap again.
+function openDeck(c) {
+  if (!c._config.plex_deck) return;
+  redraw(c, { _tDeck: true, _tDeckMsg: "" });
+  c._call("homeassistant", "update_entity", { entity_id: c._config.plex_deck });
+}
+function plexClient(c) {
+  const ok = (id) => { const e = c._st(id); return e && !["unavailable", "unknown"].includes(e.state); };
+  if (c._config.plex_client && ok(c._config.plex_client)) return c._config.plex_client;
+  return Object.keys(c.hass.states).find((id) => id.startsWith("media_player.plex_") && ok(id)
+    && /apple tv|living/i.test(c.hass.states[id].attributes.friendly_name || id));
+}
+function deckSheet(c) {
+  if (!c._tDeck) return nothing;
+  const a = ((c._st(c._config.plex_deck) || {}).attributes) || {};
+  const play = (x) => {
+    const cl = plexClient(c);
+    if (cl) {
+      c._call("media_player", "play_media", { entity_id: cl, media_content_type: "video", media_content_id: `plex://${a.server}/${x.key}?resume=1` });
+      shut(c, { _tDeck: null });
+    } else {
+      c._call("media_player", "select_source", { entity_id: c._config.tablet_tv, source: "Plex" });
+      redraw(c, { _tDeckMsg: `Opening Plex on the Apple TV. Tap ${x.show} again once it's open.` });
+    }
+  };
+  const left = (x) => x.pct ? `${x.ep} · ${mmss(x.left).replace(/:\d\d$/, "")} left` : x.ep;
+  return html`
+    <div class="scrim" @click=${() => shut(c, { _tDeck: null })}>
+      <div class="sheet card mb-deck" @click=${(ev) => ev.stopPropagation()}>
+        <div class="mb-sh-head"><b>On Deck</b><span class="mb-plex">Plex</span><span class="mb-hint">${c._tDeckMsg || "Tap to resume on the Apple TV"}</span>
+          <span class="mb-gap"></span><button class="round small" @click=${() => shut(c, { _tDeck: null })}><ha-icon icon="mdi:close"></ha-icon></button></div>
+        <div class="mb-posters">${(a.deck || []).map((x) => html`
+          <button class="mb-poster" @click=${() => play(x)}>
+            <span class="mb-pimg" style=${x.poster ? `background-image:url('${x.poster}')` : ""}>${x.pct ? html`<i style="--p:${x.pct}%"></i>` : nothing}</span>
+            <b>${x.show}</b><span>${left(x)}</span></button>`)}</div>
+        ${(a.recent || []).length ? html`<small>Recently added</small>
+          <div class="mb-recent">${a.recent.map((x) => html`
+            <button class="mb-rec" @click=${() => play(x)}><span class="mb-pimg sm" style=${x.poster ? `background-image:url('${x.poster}')` : ""}></span>
+              <span class="mb-rec-t"><b>${x.show}</b><span>${x.ep}</span></span></button>`)}</div>` : nothing}
       </div>
     </div>`;
 }
@@ -1040,7 +1210,7 @@ export function tabletPage(c, page = c._page) {
 // would slide with it and cover the whole strip. So the pages leave their sheets out and the card
 // draws them here, once, over the screen.
 export function tabletSheets(c) {
-  return html`${popPlayer(c)}${timerPick(c)}${bedSheets(c)}${c._tDay && c._lib && !c._lib.error ? dayPicker(c, c._lib) : nothing}`;
+  return html`${popPlayer(c)}${timerPick(c)}${bedSheets(c)}${musicSheet(c)}${deckSheet(c)}${c._tDay && c._lib && !c._lib.error ? dayPicker(c, c._lib) : nothing}`;
 }
 
 // everything under .tablet, so the other screens built from this card are untouched
@@ -1250,6 +1420,90 @@ export const TABLET_CSS = css`
 
   /* media: one now-playing card, then the playlists; the speakers are rooms-style rows */
   .tablet .m-media .rm-side > .rm-h { margin:4px 2px 0; }
+  /* Media: every speaker is a card (mediaPage) */
+  .tablet .mb .rm-chips { margin-right:250px; display:flex; align-items:center; gap:12px; min-width:0; }
+  .tablet .mb-all { margin-left:auto; }
+  .tablet .mb-grid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); grid-auto-rows:calc((100% - 16px) / 2);
+    gap:16px; overflow-y:auto; scrollbar-width:none; padding:9px 24px 36px; margin:-9px -24px -36px; }
+  .tablet .mb-hit { position:absolute; inset:0; border:0; padding:0; margin:0; background:none; border-radius:inherit; z-index:0; }
+  .tablet .mb-tv-in, .tablet .mb-spk-in { position:absolute; inset:0; z-index:1; pointer-events:none; display:flex; flex-direction:column; }
+  .tablet .mb-tv-in button, .tablet .mb-spk-in button { pointer-events:auto; }
+  .tablet .mb-gap { flex:1; }
+  .tablet .mb-row { display:flex; align-items:center; gap:12px; }
+  .tablet .mb-vol { display:flex; align-items:center; gap:8px; }
+  .tablet .mb-vol b { min-width:44px; text-align:center; font-size:16px; font-variant-numeric:tabular-nums; }
+  .tablet .mb-vol.sm b { min-width:38px; font-size:14px; color:var(--accent); }
+  .tablet .mb-vol .round.small { width:48px; height:48px; } .tablet .mb-vol.sm .round.small { width:44px; height:44px; }
+  .tablet .mb-tv { grid-column:span 2; grid-row:span 2; position:relative; border-radius:28px; overflow:hidden; color:#fff;
+    background:var(--art) center/cover no-repeat, linear-gradient(160deg, #2a3a5c, #111827); border:2px solid var(--accent); box-shadow:var(--shadow); }
+  .tablet .mb-tv.idle { border-color:transparent; }
+  .tablet .mb-tv-in { padding:22px 26px 24px; background:linear-gradient(180deg, rgba(8,12,20,0.4) 0%, rgba(8,12,20,0) 22%, rgba(8,12,20,0) 36%, rgba(8,12,20,0.92) 80%); }
+  .tablet .mb-tv-top { display:flex; justify-content:space-between; gap:10px; }
+  .tablet .mb-chip { display:flex; align-items:center; gap:8px; height:34px; padding:0 12px; border-radius:999px; background:rgba(8,12,20,0.55);
+    font-size:14px; font-weight:700; --mdc-icon-size:17px; white-space:nowrap; }
+  .tablet .mb-chip.soft { font-weight:600; color:#d2dae9; }
+  .tablet .mb-tv-foot { margin-top:auto; display:flex; flex-direction:column; gap:8px; min-width:0; }
+  .tablet .mb-kick { font-size:13px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#b9cdfa; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tablet .mb-tv-title { font-family:var(--display); font-size:42px; font-weight:800; line-height:1.05; letter-spacing:-0.02em;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .tablet .mb-tv .ctl2-prog { color:#c9d3e6; margin-top:4px; }
+  .tablet .mb-tv .round { background:rgba(255,255,255,0.14); color:#fff; } .tablet .mb-tv .mb-row > .round:not(.play) { width:56px; height:56px; }
+  .tablet .mb-tv .round.play, .tablet .mb-sheet .round.play { background:var(--accent); color:#fff; width:72px; height:72px; }
+  .tablet .mb-tv .round.play ha-icon, .tablet .mb-sheet .round.play ha-icon { --mdc-icon-size:32px; }
+  .tablet .mb-spk { position:relative; border-radius:26px; padding:0; min-width:0; }
+  .tablet .mb-spk.paused .mb-spk-top { opacity:0.6; }
+  .tablet .mb-spk-in { padding:14px; gap:10px; }
+  .tablet .mb-spk-in .mb-row { margin-top:auto; }
+  .tablet .mb-spk-top { display:flex; gap:12px; align-items:center; min-width:0; }
+  .tablet .mb-art { width:64px; height:64px; flex:none; border-radius:16px; background:var(--inset) center/cover no-repeat; display:grid; place-items:center;
+    color:var(--muted); --mdc-icon-size:28px; }
+  .tablet .mb-art.big { width:132px; height:132px; border-radius:20px; --mdc-icon-size:44px; } .tablet .mb-art.sm { width:44px; height:44px; border-radius:12px; }
+  .tablet .mb-spk-t, .tablet .mb-rec-t, .tablet .mb-next { display:flex; flex-direction:column; min-width:0; }
+  .tablet .mb small { font-size:12px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); }
+  .tablet .mb-sheet small, .tablet .mb-deck small { font-size:12px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); }
+  .tablet .mb-spk-t b, .tablet .mb-spk-t span, .tablet .mb-rec-t b, .tablet .mb-rec-t span, .tablet .mb-poster b, .tablet .mb-poster span,
+  .tablet .mb-next b, .tablet .mb-next span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tablet .mb-spk-t b { font-size:16px; } .tablet .mb-spk-t span, .tablet .mb-next span { font-size:13px; color:var(--muted); }
+  .tablet .mb-spk .round { background:var(--inset); color:var(--ink); }
+  .tablet .mb-spk-in > .mb-row > .round { width:52px; height:52px; }
+  .tablet .mb-spk.game { pointer-events:none; }
+  .tablet .mb-idle { border-radius:26px; border:1px dashed color-mix(in srgb, var(--muted) 40%, transparent); padding:14px; display:flex; flex-direction:column; gap:10px; min-width:0; }
+  .tablet .mb-idle-l { display:flex; flex-wrap:wrap; gap:8px; } .tablet .mb-idle-l .chip { height:44px; padding:0 12px; border-radius:999px; }
+  .tablet .mb-hint { font-size:13px; color:var(--muted); }
+  .tablet .sheet.mb-sheet { width:min(1000px, 92vw); height:min(640px, 86vh); padding:0; display:grid; grid-template-columns:minmax(0,1fr) 340px; overflow:hidden; gap:0; }
+  .tablet .mb-sh-main { padding:24px 26px; display:flex; flex-direction:column; gap:18px; min-width:0; }
+  .tablet .mb-sh-head { display:flex; align-items:center; gap:10px; } .tablet .mb-sheet .mb-sh-head small { flex:1; }
+  .tablet .mb-sh-head .round.small { width:44px; height:44px; background:var(--inset); }
+  .tablet .mb-sh-now { display:flex; gap:20px; align-items:center; min-width:0; }
+  .tablet .mb-sh-t { display:flex; flex-direction:column; gap:4px; min-width:0; flex:1; }
+  .tablet .mb-sh-t b { font-family:var(--display); font-size:28px; font-weight:800; letter-spacing:-0.02em; }
+  .tablet .mb-sh-t > span { color:var(--muted); font-size:15px; } .tablet .mb-sh-t .ctl2-prog { margin-top:10px; }
+  .tablet .mb-sheet .mb-row .round:not(.play) { background:var(--inset); }
+  .tablet .mb-next { border-top:1px solid color-mix(in srgb, var(--muted) 22%, transparent); padding-top:16px; gap:2px; } .tablet .mb-next b { font-size:17px; }
+  .tablet .mb-sh-empty { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:6px; color:var(--muted); }
+  .tablet .mb-sh-empty b { font-size:22px; color:var(--ink); }
+  .tablet .mb-sh-side { background:var(--inset); padding:24px 18px; display:flex; flex-direction:column; gap:10px; min-height:0; }
+  .tablet .mb-pl { display:flex; flex-direction:column; gap:8px; overflow-y:auto; min-height:0; flex:1; scrollbar-width:none; }
+  .tablet .mb-pl-i { display:flex; align-items:center; gap:12px; height:58px; flex:none; border:0; border-radius:16px; background:var(--card); color:var(--ink);
+    font:inherit; font-weight:600; font-size:15px; padding:0 12px 0 8px; text-align:left; }
+  .tablet .mb-pl-i > span:not(.mb-art) { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .tablet .mb-pl-i ha-icon { color:var(--muted); --mdc-icon-size:20px; }
+  .tablet .mb-grp { display:flex; flex-wrap:wrap; gap:6px; } .tablet .mb-grp .chip { height:40px; padding:0 12px; border-radius:999px; background:var(--card); }
+  .tablet .mb-grp .chip.on { background:var(--accent); color:#fff; }
+  .tablet .sheet.mb-deck { width:min(1100px, 94vw); max-height:88vh; padding:24px 28px; gap:14px; }
+  .tablet .mb-deck .mb-sh-head b { font-size:24px; font-weight:800; }
+  .tablet .mb-plex { font-size:13px; font-weight:700; color:#c98a00; background:rgba(229,160,13,0.16); padding:4px 10px; border-radius:999px; }
+  .tablet .mb-posters { display:grid; grid-auto-flow:column; grid-auto-columns:calc((100% - 64px) / 5); gap:16px; overflow-x:auto; scrollbar-width:none;
+    scroll-snap-type:x mandatory; overscroll-behavior-x:contain; }
+  .tablet .mb-poster { border:0; padding:0; background:none; color:var(--ink); font:inherit; text-align:left; display:flex; flex-direction:column; gap:4px; scroll-snap-align:start; min-width:0; }
+  .tablet .mb-poster b { font-size:15px; margin-top:4px; } .tablet .mb-poster span { font-size:13px; color:var(--muted); }
+  .tablet .mb-pimg { display:block; aspect-ratio:2 / 3; border-radius:16px; background:var(--inset) center/cover no-repeat; position:relative; overflow:hidden; }
+  .tablet .mb-pimg i { position:absolute; left:10px; right:10px; bottom:10px; height:5px; border-radius:3px; background:rgba(255,255,255,0.35); }
+  .tablet .mb-pimg i::after { content:""; display:block; height:100%; width:var(--p); border-radius:3px; background:#e5a00d; }
+  .tablet .mb-pimg.sm { width:36px; flex:none; border-radius:8px; }
+  .tablet .mb-recent { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; }
+  .tablet .mb-rec { display:flex; align-items:center; gap:10px; height:66px; border:0; border-radius:16px; background:var(--inset); color:var(--ink); font:inherit;
+    padding:0 10px; text-align:left; min-width:0; }
+  .tablet .mb-rec-t b { font-size:14px; } .tablet .mb-rec-t span { font-size:12px; color:var(--muted); }
   .tablet .m-media .rm-np { cursor:pointer; }
   .tablet .md-now { flex:none; display:grid; grid-template-columns:260px minmax(0,1fr); gap:24px; padding:18px; align-items:stretch; }
   .tablet .md-now.vid { grid-template-columns:400px minmax(0,1fr); }

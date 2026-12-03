@@ -1776,26 +1776,198 @@ function nowCard(c2, p2) {
       </div>
     </div>`;
 }
+var PLAY_ON = ["playing", "paused"];
+function mpos(e2) {
+  const a2 = e2.attributes, dur2 = a2.media_duration || 0;
+  let pos = a2.media_position || 0;
+  if (e2.state === "playing" && a2.media_position_updated_at) pos += (Date.now() - new Date(a2.media_position_updated_at).getTime()) / 1e3;
+  return { pos: Math.max(0, dur2 ? Math.min(dur2, pos) : pos), dur: dur2 };
+}
+var mmss = (s2) => {
+  s2 = Math.max(0, Math.floor(s2));
+  const h2 = Math.floor(s2 / 3600), m2 = Math.floor(s2 % 3600 / 60), x3 = String(s2 % 60).padStart(2, "0");
+  return h2 ? `${h2}:${String(m2).padStart(2, "0")}:${x3}` : `${m2}:${x3}`;
+};
+function volCtl(c2, p2, cls = "") {
+  const vid = volEntity(c2, p2.entity), va = (c2._st(vid) || c2._st(p2.entity) || {}).attributes || {};
+  if (va.volume_level == null) return J;
+  const step = (d2) => c2._call("media_player", "volume_set", {
+    entity_id: vid,
+    volume_level: Math.min(1, Math.max(0, Math.round((va.volume_level + d2) * 100) / 100))
+  });
+  return Z`<div class="mb-vol ${cls}">
+    <button class="round small" title="Quieter" @click=${() => step(-0.02)}><ha-icon icon="mdi:minus"></ha-icon></button>
+    <b>${Math.round(va.volume_level * 100)}%</b>
+    <button class="round small" title="Louder" @click=${() => step(0.02)}><ha-icon icon="mdi:plus"></ha-icon></button></div>`;
+}
+var skipOn = (c2, p2, e2) => p2.native && e2.attributes.source !== "Music Assistant Queue" && c2._st(p2.native) ? p2.native : p2.entity;
+var tvSound = (p2, e2) => !!p2.follows && /tv/i.test(e2.attributes.source || e2.attributes.media_title || "");
+var ppIcon = (e2) => e2.state === "playing" ? "mdi:pause" : "mdi:play";
+function tvCard(c2, p2) {
+  const e2 = quiet(c2._st(p2.entity)), a2 = e2.attributes, on = PLAY_ON.includes(e2.state);
+  const v2 = video(c2, a2), pic = v2 && v2.bg || a2.entity_picture, app = a2.app_name || a2.source || "";
+  const { pos, dur: dur2 } = mpos(e2);
+  const title = v2 ? v2.ep ? v2.name : v2.name : c2._title(a2) || (["off", "standby"].includes(e2.state) ? "Off" : "Nothing playing");
+  const sub = [app, v2 && v2.ep ? `${v2.ep.s ? `S${v2.ep.s} ` : ""}E${v2.ep.e} \xB7 ${v2.ep.t}` : c2._artist(a2)].filter(Boolean).join(" \xB7 ");
+  const mp = (svc) => c2._call("media_player", svc, { entity_id: p2.entity });
+  return Z`
+    <div class="mb-tv ${pic ? "" : "none"} ${on ? "" : "idle"}" style=${pic ? `--art:url('${pic}')` : ""}>
+      <button class="mb-hit" aria-label="Plex On Deck" @click=${() => openDeck(c2)}></button>
+      <div class="mb-tv-in">
+        <div class="mb-tv-top"><span class="mb-chip"><ha-icon icon=${p2.icon}></ha-icon>${p2.name}</span>
+          ${c2._config.plex_deck ? Z`<span class="mb-chip soft">Tap for On Deck</span>` : J}</div>
+        <div class="mb-tv-foot">
+          ${sub ? Z`<div class="mb-kick">${sub}</div>` : J}
+          <div class="mb-tv-title">${title}</div>
+          ${dur2 ? Z`<div class="ctl2-prog"><span>${mmss(pos)}</span>${wave(pos / dur2, e2.state === "playing", "ctl2-track")}<span>−${mmss(dur2 - pos)}</span></div>` : J}
+          ${on ? Z`<div class="mb-row">
+            <button class="round" title="Previous" @click=${() => mp("media_previous_track")}><ha-icon icon="mdi:skip-previous"></ha-icon></button>
+            <button class="round play" @click=${() => mp("media_play_pause")}><ha-icon icon=${ppIcon(e2)}></ha-icon></button>
+            <button class="round" title="Next" @click=${() => mp("media_next_track")}><ha-icon icon="mdi:skip-next"></ha-icon></button>
+            <span class="mb-gap"></span>${volCtl(c2, p2)}</div>` : J}
+        </div>
+      </div>
+    </div>`;
+}
+function spkCard(c2, p2) {
+  const e2 = quiet(c2._st(p2.entity)), a2 = e2.attributes, tv = tvSound(p2, e2), pic = !tv && a2.entity_picture;
+  return Z`
+    <div class="card mb-spk ${e2.state === "playing" ? "on" : "paused"}">
+      <button class="mb-hit" aria-label=${p2.name} @click=${() => tv ? openDeck(c2) : openMusic(c2, p2.entity)}></button>
+      <div class="mb-spk-in">
+        <div class="mb-spk-top">
+          <span class="mb-art" style=${pic ? `background-image:url('${pic}')` : ""}>${pic ? J : Z`<ha-icon icon=${p2.icon}></ha-icon>`}</span>
+          <span class="mb-spk-t"><small>${p2.name}</small><b>${tv ? "TV sound" : c2._title(a2)}</b><span>${tv ? "With the Apple TV" : c2._artist(a2)}</span></span>
+        </div>
+        <div class="mb-row">
+          <button class="round" @click=${() => c2._call("media_player", "media_play_pause", { entity_id: p2.entity })}><ha-icon icon=${ppIcon(e2)}></ha-icon></button>
+          <span class="mb-gap"></span>${volCtl(c2, p2, "sm")}</div>
+      </div>
+    </div>`;
+}
+function gameCard(g2) {
+  return Z`<div class="card mb-spk on game"><div class="mb-spk-in"><div class="mb-spk-top">
+    <span class="mb-art" style=${g2.bg ? `background-image:url('${g2.bg}')` : ""}>${g2.bg ? J : Z`<ha-icon icon="mdi:controller"></ha-icon>`}</span>
+    <span class="mb-spk-t"><small>${g2.name}</small><b>${g2.title}</b><span>Gaming</span></span></div></div></div>`;
+}
 function mediaPage(c2) {
   const ps2 = players(c2);
   if (!ps2.length) return J;
-  const act = ps2.find((p2) => p2.entity === c2._tAct) || ps2.find((p2) => live(c2, p2.entity)) || ps2[0];
-  const n2 = ps2.filter((p2) => live(c2, p2.entity)).length;
-  const pl = c2._playlists(), g2 = game(c2);
+  const tvp = ps2.find((p2) => p2.entity === c2._config.tablet_tv);
+  const others = ps2.filter((p2) => p2 !== tvp);
+  const has = (p2) => {
+    const e2 = quiet(c2._st(p2.entity));
+    return PLAY_ON.includes(e2.state) && (c2._title(e2.attributes) || tvSound(p2, e2));
+  };
+  const act = others.filter(has).sort((x3, y2) => (c2._st(y2.entity).state === "playing") - (c2._st(x3.entity).state === "playing"));
+  const idle = others.filter((p2) => !act.includes(p2));
+  const g2 = game(c2), n2 = ps2.filter((p2) => live(c2, p2.entity)).length;
+  const pauseAll = () => c2._call("media_player", "media_pause", { entity_id: ps2.filter((p2) => c2._st(p2.entity).state === "playing").map((p2) => p2.entity) });
   return Z`
-    <div class="m-rooms m-media">
-      <div class="rm-chips"><div class="pg-hi">Media${n2 ? Z`<span class="rm-count">${n2} playing</span>` : J}</div></div>
-      <div class="rm-body">
-        <div class="rm-main">
-          ${nowCard(c2, act)}
-          ${pl === J ? J : Z`<div class="rm-sec md-pl">${pl}</div>`}
+    <div class="m-rooms m-media mb">
+      <div class="rm-chips"><div class="pg-hi">Media${n2 ? Z`<span class="rm-count">${n2} playing</span>` : J}</div>
+        ${n2 ? Z`<button class="rm-off mb-all" @click=${pauseAll}>Pause all</button>` : J}</div>
+      <div class="mb-grid">
+        ${tvp ? tvCard(c2, tvp) : J}
+        ${g2 ? gameCard(g2) : J}
+        ${act.map((p2) => spkCard(c2, p2))}
+        ${idle.length ? Z`<div class="mb-idle"><small>Idle</small>
+          <div class="mb-idle-l">${idle.map((p2) => Z`<button class="chip" @click=${() => openMusic(c2, p2.entity)}><ha-icon icon=${p2.icon}></ha-icon>${p2.name}</button>`)}</div>
+          <span class="mb-gap"></span><span class="mb-hint">Tap a speaker to start a playlist on it</span></div>` : J}
+      </div>
+    </div>`;
+}
+function openMusic(c2, id) {
+  redraw(c2, { _tMusic: id, _tNext: null });
+  c2.hass.callWS({ type: "execute_script", sequence: [{ action: "music_assistant.get_queue", target: { entity_id: id }, response_variable: "q" }, { stop: "", response_variable: "q" }] }).then((r2) => {
+    const q2 = (r2.response || {})[id] || {};
+    const it2 = q2.next_item || {};
+    const m2 = it2.media_item || it2;
+    if (c2._tMusic === id) redraw(c2, { _tNext: m2.name ? { name: m2.name, sub: (m2.artists || []).map((x3) => x3.name).join(", ") || it2.name } : null });
+  }).catch(() => {
+  });
+}
+function musicSheet(c2) {
+  const id = c2._tMusic, p2 = id && players(c2).find((x3) => x3.entity === id);
+  if (!p2) return J;
+  const e2 = quiet(c2._st(id)), a2 = e2.attributes, title = c2._title(a2), on = PLAY_ON.includes(e2.state) && title;
+  const { pos, dur: dur2 } = mpos(e2), pic = a2.entity_picture;
+  const lists = ((c2._st(c2._config.playlists) || {}).attributes || {}).items || [];
+  const members = a2.group_members || [];
+  const mates = players(c2).filter((x3) => x3.entity !== id && x3.entity !== c2._config.tablet_tv && !x3.follows);
+  const call = (svc, extra = {}) => c2._call("media_player", svc, { entity_id: id, ...extra });
+  return Z`
+    <div class="scrim" @click=${() => shut(c2, { _tMusic: null })}>
+      <div class="sheet card mb-sheet" @click=${(ev) => ev.stopPropagation()}>
+        <div class="mb-sh-main">
+          <div class="mb-sh-head"><small>${p2.name}</small><button class="round small" @click=${() => shut(c2, { _tMusic: null })}><ha-icon icon="mdi:close"></ha-icon></button></div>
+          ${on ? Z`
+            <div class="mb-sh-now"><span class="mb-art big" style=${pic ? `background-image:url('${pic}')` : ""}>${pic ? J : Z`<ha-icon icon=${p2.icon}></ha-icon>`}</span>
+              <div class="mb-sh-t"><b>${title}</b><span>${[c2._artist(a2), a2.media_album_name].filter(Boolean).join(" \xB7 ")}</span>
+                ${dur2 ? Z`<div class="ctl2-prog"><span>${mmss(pos)}</span>${wave(pos / dur2, e2.state === "playing", "ctl2-track")}<span>${mmss(dur2)}</span></div>` : J}</div></div>
+            <div class="mb-row">
+              <button class="round" @click=${() => c2._call("media_player", "media_previous_track", { entity_id: skipOn(c2, p2, e2) })}><ha-icon icon="mdi:skip-previous"></ha-icon></button>
+              <button class="round play" @click=${() => call("media_play_pause")}><ha-icon icon=${ppIcon(e2)}></ha-icon></button>
+              <button class="round" @click=${() => c2._call("media_player", "media_next_track", { entity_id: skipOn(c2, p2, e2) })}><ha-icon icon="mdi:skip-next"></ha-icon></button>
+              <span class="mb-gap"></span>${volCtl(c2, p2)}</div>
+            ${c2._tNext ? Z`<div class="mb-next"><small>Up next</small><b>${c2._tNext.name}</b><span>${c2._tNext.sub}</span></div>` : J}` : Z`<div class="mb-sh-empty"><b>Nothing playing on ${p2.name}</b><span>Pick a playlist to start it here.</span></div>`}
         </div>
-        <div class="rm-side">
-          <div class="rm-h">Around the house</div>
-          ${g2 ? Z`<div class="rm-np on"><span class="rm-np-art" style=${g2.bg ? `background-image:url('${g2.bg}')` : ""}>${g2.bg ? J : Z`<ha-icon icon="mdi:controller"></ha-icon>`}</span>
-            <span class="rm-np-t"><b>${g2.title}</b><span>Gaming · ${g2.name}</span></span></div>` : J}
-          ${ps2.map((p2) => npRow(c2, p2, quiet(c2._st(p2.entity)), { name: true, sel: p2 === act, pick: () => redraw(c2, { _tAct: p2.entity }) }))}
+        <div class="mb-sh-side">
+          <small>Play here</small>
+          <div class="mb-pl">${lists.map((l2) => Z`
+            <button class="mb-pl-i" @click=${() => {
+    c2._call("music_assistant", "play_media", { entity_id: id, media_id: l2.uri, media_type: "playlist", enqueue: "replace" });
+  }}>
+              <span class="mb-art sm" style=${l2.image ? `background-image:url('${c2._u(l2.image)}')` : ""}></span><span>${l2.name}</span><ha-icon icon="mdi:play"></ha-icon></button>`)}</div>
+          ${on ? Z`<small>Play the same on</small>
+            <div class="mb-grp">${mates.map((x3) => {
+    const inn = members.includes(x3.entity);
+    return Z`<button class="chip ${inn ? "on" : ""}" @click=${() => inn ? c2._call("media_player", "unjoin", { entity_id: x3.entity }) : call("join", { group_members: [x3.entity] })}>${x3.name}</button>`;
+  })}</div>` : J}
         </div>
+      </div>
+    </div>`;
+}
+function openDeck(c2) {
+  if (!c2._config.plex_deck) return;
+  redraw(c2, { _tDeck: true, _tDeckMsg: "" });
+  c2._call("homeassistant", "update_entity", { entity_id: c2._config.plex_deck });
+}
+function plexClient(c2) {
+  const ok = (id) => {
+    const e2 = c2._st(id);
+    return e2 && !["unavailable", "unknown"].includes(e2.state);
+  };
+  if (c2._config.plex_client && ok(c2._config.plex_client)) return c2._config.plex_client;
+  return Object.keys(c2.hass.states).find((id) => id.startsWith("media_player.plex_") && ok(id) && /apple tv|living/i.test(c2.hass.states[id].attributes.friendly_name || id));
+}
+function deckSheet(c2) {
+  if (!c2._tDeck) return J;
+  const a2 = (c2._st(c2._config.plex_deck) || {}).attributes || {};
+  const play = (x3) => {
+    const cl = plexClient(c2);
+    if (cl) {
+      c2._call("media_player", "play_media", { entity_id: cl, media_content_type: "video", media_content_id: `plex://${a2.server}/${x3.key}?resume=1` });
+      shut(c2, { _tDeck: null });
+    } else {
+      c2._call("media_player", "select_source", { entity_id: c2._config.tablet_tv, source: "Plex" });
+      redraw(c2, { _tDeckMsg: `Opening Plex on the Apple TV. Tap ${x3.show} again once it's open.` });
+    }
+  };
+  const left = (x3) => x3.pct ? `${x3.ep} \xB7 ${mmss(x3.left).replace(/:\d\d$/, "")} left` : x3.ep;
+  return Z`
+    <div class="scrim" @click=${() => shut(c2, { _tDeck: null })}>
+      <div class="sheet card mb-deck" @click=${(ev) => ev.stopPropagation()}>
+        <div class="mb-sh-head"><b>On Deck</b><span class="mb-plex">Plex</span><span class="mb-hint">${c2._tDeckMsg || "Tap to resume on the Apple TV"}</span>
+          <span class="mb-gap"></span><button class="round small" @click=${() => shut(c2, { _tDeck: null })}><ha-icon icon="mdi:close"></ha-icon></button></div>
+        <div class="mb-posters">${(a2.deck || []).map((x3) => Z`
+          <button class="mb-poster" @click=${() => play(x3)}>
+            <span class="mb-pimg" style=${x3.poster ? `background-image:url('${x3.poster}')` : ""}>${x3.pct ? Z`<i style="--p:${x3.pct}%"></i>` : J}</span>
+            <b>${x3.show}</b><span>${left(x3)}</span></button>`)}</div>
+        ${(a2.recent || []).length ? Z`<small>Recently added</small>
+          <div class="mb-recent">${a2.recent.map((x3) => Z`
+            <button class="mb-rec" @click=${() => play(x3)}><span class="mb-pimg sm" style=${x3.poster ? `background-image:url('${x3.poster}')` : ""}></span>
+              <span class="mb-rec-t"><b>${x3.show}</b><span>${x3.ep}</span></span></button>`)}</div>` : J}
       </div>
     </div>`;
 }
@@ -2045,7 +2217,7 @@ function tabletPage(c2, page = c2._page) {
   }
 }
 function tabletSheets(c2) {
-  return Z`${popPlayer(c2)}${timerPick(c2)}${bedSheets(c2)}${c2._tDay && c2._lib && !c2._lib.error ? dayPicker(c2, c2._lib) : J}`;
+  return Z`${popPlayer(c2)}${timerPick(c2)}${bedSheets(c2)}${musicSheet(c2)}${deckSheet(c2)}${c2._tDay && c2._lib && !c2._lib.error ? dayPicker(c2, c2._lib) : J}`;
 }
 var TABLET_CSS = o`
   /* main: built from the rooms pieces below */
@@ -2253,6 +2425,90 @@ var TABLET_CSS = o`
 
   /* media: one now-playing card, then the playlists; the speakers are rooms-style rows */
   .tablet .m-media .rm-side > .rm-h { margin:4px 2px 0; }
+  /* Media: every speaker is a card (mediaPage) */
+  .tablet .mb .rm-chips { margin-right:250px; display:flex; align-items:center; gap:12px; min-width:0; }
+  .tablet .mb-all { margin-left:auto; }
+  .tablet .mb-grid { flex:1; min-height:0; display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); grid-auto-rows:calc((100% - 16px) / 2);
+    gap:16px; overflow-y:auto; scrollbar-width:none; padding:9px 24px 36px; margin:-9px -24px -36px; }
+  .tablet .mb-hit { position:absolute; inset:0; border:0; padding:0; margin:0; background:none; border-radius:inherit; z-index:0; }
+  .tablet .mb-tv-in, .tablet .mb-spk-in { position:absolute; inset:0; z-index:1; pointer-events:none; display:flex; flex-direction:column; }
+  .tablet .mb-tv-in button, .tablet .mb-spk-in button { pointer-events:auto; }
+  .tablet .mb-gap { flex:1; }
+  .tablet .mb-row { display:flex; align-items:center; gap:12px; }
+  .tablet .mb-vol { display:flex; align-items:center; gap:8px; }
+  .tablet .mb-vol b { min-width:44px; text-align:center; font-size:16px; font-variant-numeric:tabular-nums; }
+  .tablet .mb-vol.sm b { min-width:38px; font-size:14px; color:var(--accent); }
+  .tablet .mb-vol .round.small { width:48px; height:48px; } .tablet .mb-vol.sm .round.small { width:44px; height:44px; }
+  .tablet .mb-tv { grid-column:span 2; grid-row:span 2; position:relative; border-radius:28px; overflow:hidden; color:#fff;
+    background:var(--art) center/cover no-repeat, linear-gradient(160deg, #2a3a5c, #111827); border:2px solid var(--accent); box-shadow:var(--shadow); }
+  .tablet .mb-tv.idle { border-color:transparent; }
+  .tablet .mb-tv-in { padding:22px 26px 24px; background:linear-gradient(180deg, rgba(8,12,20,0.4) 0%, rgba(8,12,20,0) 22%, rgba(8,12,20,0) 36%, rgba(8,12,20,0.92) 80%); }
+  .tablet .mb-tv-top { display:flex; justify-content:space-between; gap:10px; }
+  .tablet .mb-chip { display:flex; align-items:center; gap:8px; height:34px; padding:0 12px; border-radius:999px; background:rgba(8,12,20,0.55);
+    font-size:14px; font-weight:700; --mdc-icon-size:17px; white-space:nowrap; }
+  .tablet .mb-chip.soft { font-weight:600; color:#d2dae9; }
+  .tablet .mb-tv-foot { margin-top:auto; display:flex; flex-direction:column; gap:8px; min-width:0; }
+  .tablet .mb-kick { font-size:13px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:#b9cdfa; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tablet .mb-tv-title { font-family:var(--display); font-size:42px; font-weight:800; line-height:1.05; letter-spacing:-0.02em;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .tablet .mb-tv .ctl2-prog { color:#c9d3e6; margin-top:4px; }
+  .tablet .mb-tv .round { background:rgba(255,255,255,0.14); color:#fff; } .tablet .mb-tv .mb-row > .round:not(.play) { width:56px; height:56px; }
+  .tablet .mb-tv .round.play, .tablet .mb-sheet .round.play { background:var(--accent); color:#fff; width:72px; height:72px; }
+  .tablet .mb-tv .round.play ha-icon, .tablet .mb-sheet .round.play ha-icon { --mdc-icon-size:32px; }
+  .tablet .mb-spk { position:relative; border-radius:26px; padding:0; min-width:0; }
+  .tablet .mb-spk.paused .mb-spk-top { opacity:0.6; }
+  .tablet .mb-spk-in { padding:14px; gap:10px; }
+  .tablet .mb-spk-in .mb-row { margin-top:auto; }
+  .tablet .mb-spk-top { display:flex; gap:12px; align-items:center; min-width:0; }
+  .tablet .mb-art { width:64px; height:64px; flex:none; border-radius:16px; background:var(--inset) center/cover no-repeat; display:grid; place-items:center;
+    color:var(--muted); --mdc-icon-size:28px; }
+  .tablet .mb-art.big { width:132px; height:132px; border-radius:20px; --mdc-icon-size:44px; } .tablet .mb-art.sm { width:44px; height:44px; border-radius:12px; }
+  .tablet .mb-spk-t, .tablet .mb-rec-t, .tablet .mb-next { display:flex; flex-direction:column; min-width:0; }
+  .tablet .mb small { font-size:12px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); }
+  .tablet .mb-sheet small, .tablet .mb-deck small { font-size:12px; font-weight:700; letter-spacing:0.08em; text-transform:uppercase; color:var(--muted); }
+  .tablet .mb-spk-t b, .tablet .mb-spk-t span, .tablet .mb-rec-t b, .tablet .mb-rec-t span, .tablet .mb-poster b, .tablet .mb-poster span,
+  .tablet .mb-next b, .tablet .mb-next span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tablet .mb-spk-t b { font-size:16px; } .tablet .mb-spk-t span, .tablet .mb-next span { font-size:13px; color:var(--muted); }
+  .tablet .mb-spk .round { background:var(--inset); color:var(--ink); }
+  .tablet .mb-spk-in > .mb-row > .round { width:52px; height:52px; }
+  .tablet .mb-spk.game { pointer-events:none; }
+  .tablet .mb-idle { border-radius:26px; border:1px dashed color-mix(in srgb, var(--muted) 40%, transparent); padding:14px; display:flex; flex-direction:column; gap:10px; min-width:0; }
+  .tablet .mb-idle-l { display:flex; flex-wrap:wrap; gap:8px; } .tablet .mb-idle-l .chip { height:44px; padding:0 12px; border-radius:999px; }
+  .tablet .mb-hint { font-size:13px; color:var(--muted); }
+  .tablet .sheet.mb-sheet { width:min(1000px, 92vw); height:min(640px, 86vh); padding:0; display:grid; grid-template-columns:minmax(0,1fr) 340px; overflow:hidden; gap:0; }
+  .tablet .mb-sh-main { padding:24px 26px; display:flex; flex-direction:column; gap:18px; min-width:0; }
+  .tablet .mb-sh-head { display:flex; align-items:center; gap:10px; } .tablet .mb-sheet .mb-sh-head small { flex:1; }
+  .tablet .mb-sh-head .round.small { width:44px; height:44px; background:var(--inset); }
+  .tablet .mb-sh-now { display:flex; gap:20px; align-items:center; min-width:0; }
+  .tablet .mb-sh-t { display:flex; flex-direction:column; gap:4px; min-width:0; flex:1; }
+  .tablet .mb-sh-t b { font-family:var(--display); font-size:28px; font-weight:800; letter-spacing:-0.02em; }
+  .tablet .mb-sh-t > span { color:var(--muted); font-size:15px; } .tablet .mb-sh-t .ctl2-prog { margin-top:10px; }
+  .tablet .mb-sheet .mb-row .round:not(.play) { background:var(--inset); }
+  .tablet .mb-next { border-top:1px solid color-mix(in srgb, var(--muted) 22%, transparent); padding-top:16px; gap:2px; } .tablet .mb-next b { font-size:17px; }
+  .tablet .mb-sh-empty { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:6px; color:var(--muted); }
+  .tablet .mb-sh-empty b { font-size:22px; color:var(--ink); }
+  .tablet .mb-sh-side { background:var(--inset); padding:24px 18px; display:flex; flex-direction:column; gap:10px; min-height:0; }
+  .tablet .mb-pl { display:flex; flex-direction:column; gap:8px; overflow-y:auto; min-height:0; flex:1; scrollbar-width:none; }
+  .tablet .mb-pl-i { display:flex; align-items:center; gap:12px; height:58px; flex:none; border:0; border-radius:16px; background:var(--card); color:var(--ink);
+    font:inherit; font-weight:600; font-size:15px; padding:0 12px 0 8px; text-align:left; }
+  .tablet .mb-pl-i > span:not(.mb-art) { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .tablet .mb-pl-i ha-icon { color:var(--muted); --mdc-icon-size:20px; }
+  .tablet .mb-grp { display:flex; flex-wrap:wrap; gap:6px; } .tablet .mb-grp .chip { height:40px; padding:0 12px; border-radius:999px; background:var(--card); }
+  .tablet .mb-grp .chip.on { background:var(--accent); color:#fff; }
+  .tablet .sheet.mb-deck { width:min(1100px, 94vw); max-height:88vh; padding:24px 28px; gap:14px; }
+  .tablet .mb-deck .mb-sh-head b { font-size:24px; font-weight:800; }
+  .tablet .mb-plex { font-size:13px; font-weight:700; color:#c98a00; background:rgba(229,160,13,0.16); padding:4px 10px; border-radius:999px; }
+  .tablet .mb-posters { display:grid; grid-auto-flow:column; grid-auto-columns:calc((100% - 64px) / 5); gap:16px; overflow-x:auto; scrollbar-width:none;
+    scroll-snap-type:x mandatory; overscroll-behavior-x:contain; }
+  .tablet .mb-poster { border:0; padding:0; background:none; color:var(--ink); font:inherit; text-align:left; display:flex; flex-direction:column; gap:4px; scroll-snap-align:start; min-width:0; }
+  .tablet .mb-poster b { font-size:15px; margin-top:4px; } .tablet .mb-poster span { font-size:13px; color:var(--muted); }
+  .tablet .mb-pimg { display:block; aspect-ratio:2 / 3; border-radius:16px; background:var(--inset) center/cover no-repeat; position:relative; overflow:hidden; }
+  .tablet .mb-pimg i { position:absolute; left:10px; right:10px; bottom:10px; height:5px; border-radius:3px; background:rgba(255,255,255,0.35); }
+  .tablet .mb-pimg i::after { content:""; display:block; height:100%; width:var(--p); border-radius:3px; background:#e5a00d; }
+  .tablet .mb-pimg.sm { width:36px; flex:none; border-radius:8px; }
+  .tablet .mb-recent { display:grid; grid-template-columns:repeat(4, minmax(0,1fr)); gap:10px; }
+  .tablet .mb-rec { display:flex; align-items:center; gap:10px; height:66px; border:0; border-radius:16px; background:var(--inset); color:var(--ink); font:inherit;
+    padding:0 10px; text-align:left; min-width:0; }
+  .tablet .mb-rec-t b { font-size:14px; } .tablet .mb-rec-t span { font-size:12px; color:var(--muted); }
   .tablet .m-media .rm-np { cursor:pointer; }
   .tablet .md-now { flex:none; display:grid; grid-template-columns:260px minmax(0,1fr); gap:24px; padding:18px; align-items:stretch; }
   .tablet .md-now.vid { grid-template-columns:400px minmax(0,1fr); }
@@ -6030,7 +6286,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.49.1";
+var VERSION = "0.50.0";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
