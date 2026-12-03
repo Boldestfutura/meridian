@@ -231,7 +231,9 @@ function game(c) {
 function shoppingTile(c) {
   const items = c._todo || [];
   return html`
-    <div class="card rm-card shop2"><div class="card-title">Shopping list</div>
+    <div class="card rm-card shop2"><div class="card-title sh2-head">Shopping list
+        ${items.length ? html`<span class="rm-count">${items.length}</span>` : nothing}
+        ${c._adding ? nothing : html`<button class="sh2-plus" title="Add an item" @click=${() => c._startAdd()}><ha-icon icon="mdi:plus"></ha-icon></button>`}</div>
       ${items.length ? html`<div class="sh2-list">${items.map((i) => c._tEdit === i.uid ? editRow(c, i) : html`
           <div class="sh2-i">
             <button class="box" title="Tick off" @click=${() => c._call("todo", "update_item", { entity_id: c._config.todo, item: i.uid, status: "completed" })}></button>
@@ -242,7 +244,7 @@ function shoppingTile(c) {
           <input id="add-item" placeholder="Add an item" autocomplete="off" enterkeyhint="done"
                  @blur=${(ev) => { if (!ev.target.value.trim()) c._adding = false; }}>
           <button class="add-go" type="submit">Add</button></form>`
-        : html`<button class="sh2-add" @click=${() => c._startAdd()}><ha-icon icon="mdi:plus"></ha-icon>Add</button>`}
+        : nothing}
     </div>`;
 }
 
@@ -1001,11 +1003,11 @@ export const TABLET_CSS = css`
   .tablet .rm-grid.row { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:calc((100% - 48px) / 5); overflow-x:auto; scrollbar-width:none;
     overscroll-behavior-x:contain; scroll-snap-type:x mandatory; scroll-padding:0 8px; padding:12px 8px; margin:-12px -8px; }
   .tablet .rm-grid.row::-webkit-scrollbar { display:none; } .tablet .rm-grid.row > .rt { scroll-snap-align:start; }
-  .tablet .rm-card.shop2 { flex:0 1 auto; min-height:150px; max-height:300px; overflow:hidden; gap:6px; }
+  .tablet .rm-card.shop2 { flex:0 1 auto; min-height:150px; max-height:360px; overflow:hidden; gap:6px; }
   .tablet .sh2-list { flex:1; min-height:0; overflow-y:auto; scrollbar-width:none; display:flex; flex-direction:column; }
-  .tablet .sh2-i { display:flex; align-items:center; gap:4px; font-size:18px; }
-  .tablet .sh2-i .box { width:22px; height:22px; border-radius:7px; border:2px solid var(--muted); background:none; flex:none; padding:0; margin:5px 8px 5px 0; }
-  .tablet .sh2-name { flex:1; min-width:0; border:0; background:none; font:inherit; color:var(--ink); text-align:left; padding:4px 0;
+  .tablet .sh2-i { display:flex; align-items:center; gap:4px; font-size:17px; }
+  .tablet .sh2-i .box { width:22px; height:22px; border-radius:7px; border:2px solid var(--muted); background:none; flex:none; padding:0; margin:3px 8px 3px 0; }
+  .tablet .sh2-name { flex:1; min-width:0; border:0; background:none; font:inherit; color:var(--ink); text-align:left; padding:2px 0; line-height:1.25;
     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tablet .sh2-edit { display:flex; gap:6px; padding:3px 0; }
   .tablet .sh2-edit input { flex:1; min-width:0; height:40px; border-radius:12px; border:2px solid var(--accent); background:var(--inset); color:var(--ink); font:inherit; padding:0 10px; }
@@ -1014,8 +1016,9 @@ export const TABLET_CSS = css`
   .tablet .sh2-x { color:var(--muted); background:var(--inset); }
   .tablet .sh2-empty { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:6px; color:var(--muted); font-weight:700; }
   .tablet .sh2-empty ha-icon { --mdc-icon-size:34px; color:#3f8f63; }
-  .tablet .sh2-add { border:0; font:inherit; font-weight:700; color:var(--accent); background:var(--inset); border-radius:14px; height:40px;
-    display:flex; align-items:center; justify-content:center; gap:6px; flex:none; }
+  .tablet .sh2-head { display:flex; align-items:center; gap:8px; }
+  .tablet .sh2-plus { margin-left:auto; border:0; padding:0; width:36px; height:36px; border-radius:50%; display:grid; place-items:center; flex:none;
+    color:var(--accent); background:var(--inset); --mdc-icon-size:22px; }
   .tablet .sh2-form { display:flex; gap:8px; flex:none; }
   .tablet .sh2-form input { flex:1; min-width:0; height:40px; border-radius:12px; border:0; background:var(--inset); color:var(--ink); font:inherit; padding:0 12px; }
   .tablet .sh2-form .add-go { border:0; border-radius:12px; padding:0 14px; font:inherit; font-weight:700; color:#fff; background:var(--accent); }
@@ -1056,7 +1059,7 @@ export const TABLET_CSS = css`
   .tablet .td-ev small { display:block; font-size:12px; color:var(--c); font-weight:700; }
   .tablet .td-ev b { display:block; font-size:16px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .tablet .sheet.t-pop { width:min(560px, 90vw); }
-  .tablet .hm-pair { flex:none; height:290px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
+  .tablet .hm-pair { flex:none; height:350px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
   .tablet .hm-pair > .rm-card { min-height:0; max-height:none; }
   .tablet .hm-timer { overflow:hidden; }
   .tablet .tm-grid { flex:1; display:grid; grid-template-columns:repeat(3, 1fr); grid-auto-rows:1fr; gap:8px; min-height:0; }
