@@ -450,14 +450,15 @@ function calendar(c) {
 }
 
 // Main: the Rooms pieces split down the middle. Calendar, shopping list and timer on the left; the heat
-// pump (the phone's tile, as tall as the calendar) and, beside the shopping list and timer, a row of
-// scenes over each room's light group, with no headings.
+// pump (the phone's tile, as tall as the calendar) and, beside the shopping list and timer, Scenes over
+// each room's light group.
 function homePage(c) {
   const n = new Date(), h = n.getHours();
   const greet = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
   // one tile per room: its light group, or its only light when it has no group (the guest room)
   const groups = realRooms(c).map((r) => { const one = (r.lights || []).length === 1 ? r.lights[0].entity : null;
     return r.group || one ? { entity: r.group || one, name: r.name, icon: r.icon } : null; }).filter(Boolean);
+  const on = groups.filter((l) => (c._st(l.entity) || {}).state === "on").length;
   const hp = c._config.climate;
   return html`
     <div class="m-rooms m-home">
@@ -466,8 +467,11 @@ function homePage(c) {
         <div class="rm-side">${calendar(c)}<div class="hm-pair">${shoppingTile(c)}${timerCard(c)}</div></div>
         <div class="rm-main">
           ${hp && c._st(hp) ? html`<div class="card ph-hp hm-hp">${c._thermostat(hp)}</div>` : nothing}
-          <div class="hm-tiles"><div class="rm-grid sm">${sceneTiles(c)}</div>
-            <div class="rm-grid">${groups.map((l) => x2(c._lightTile(l)))}</div></div>
+          <div class="hm-tiles">
+            ${sec("Scenes", nothing, sceneTiles(c), "sm")}
+            ${sec("Lights", html`<span class="rm-count">${on} on</span>
+                <button class="rm-off" @click=${() => c._call("light", "turn_off", { entity_id: groups.map((l) => l.entity) })}>All off</button>`,
+              groups.map((l) => x2(c._lightTile(l))))}</div>
         </div>
       </div>
     </div>
