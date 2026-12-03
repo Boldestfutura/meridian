@@ -17,7 +17,7 @@ import { weatherPopup, wxSection, wxPill, wxAlert, wxMorning, wxBrief, WX_CSS } 
 import { detailPopup, detailSection, DETAIL_CSS } from "./detail.js";
 import { MeridianWeather } from "./weather-page.js";
 
-const VERSION = "0.48.9";
+const VERSION = "0.49.1";
 // Two builds come out of this one file (deploy.py): the room screens' full-screen card
 // (overlook-show) and the HACS phone cards (dist/meridian.js, meridian-*). esbuild sets
 // MERIDIAN_BUILD to "show" or "phone"; served as it is, the file registers everything.
@@ -3128,7 +3128,8 @@ class OverlookShow extends LitElement {
   }
 
   // --- heat pump: actual temperature, -/+ for the target, a button per mode ----
-  _thermostat(id = this._config.climate) {
+  // `extra.head` sits beside the name, `extra.mid` above the mode buttons (the kitchen's Main page)
+  _thermostat(id = this._config.climate, extra = {}) {
     const e = this._st(id);
     if (!e) return nothing;
     const a = e.attributes, mode = e.state, step = a.target_temp_step || 0.5;
@@ -3140,7 +3141,7 @@ class OverlookShow extends LitElement {
       .filter(([m]) => (a.hvac_modes || []).includes(m));
     return html`
       <div class="thermo">
-        <div class="pill-head"><div class="pill-name">Heat pump</div></div>
+        <div class="pill-head"><div class="pill-name">Heat pump</div>${extra.head || nothing}</div>
         <div class="hp-now ${this._links()[id] ? "linked" : ""}" @click=${() => { if (this._links()[id]) this._open(id); }}>
           <span class="hp-temp">${count(a.current_temperature, 1, "°")}</span>
           <span class="hp-mode ${mode}">${label}</span>
@@ -3153,6 +3154,7 @@ class OverlookShow extends LitElement {
           <button class="hp-step" title="Warmer" @click=${() => this._nudge(e, step)}>
             <ha-icon icon="mdi:plus"></ha-icon></button>
         </div>
+        ${extra.mid || nothing}
         <div class="modes">
           ${modes.map(([m, name, icon]) => html`
             <button class="mode ${mode === m ? "on " + m : ""}"

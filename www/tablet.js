@@ -11,7 +11,7 @@
 // c.requestUpdate(). Two files Home Assistant keeps current feed it: /local/norish/plan.json
 // (tools/ha/norish_plan.py, which also writes the planner) and /local/nowplaying/index.json
 // (tools/ha/plex_art.py: Plex's background and logo for what the Apple TV is playing).
-import { html, css, nothing } from "./lit-all.min.js";
+import { html, svg, css, nothing } from "./lit-all.min.js";
 
 // The playback bar: what has played is a sine wave that drifts while the track plays and holds
 // still when paused, an upright line marks where it's up to, and what is left is a plain line.
@@ -449,6 +449,54 @@ function calendar(c) {
     </div>`;
 }
 
+// Beside the heat pump's name: outside (the weather), and humidity and air from the room's monitor
+// (the heat pump's own room, else the first room that has one: the kitchen, same open-plan space).
+function hpPills(c, hp) {
+  const rooms = realRooms(c), has = (r) => r.sensors && r.sensors.length;
+  const room = rooms.find((r) => r.climate === hp && has(r)) || rooms.find(has);
+  const by = (dc) => room && (room.sensors.find((s) => ((c._st(s.entity) || {}).attributes || {}).device_class === dc) || {}).entity;
+  const out = num(c, c._config.weather, "temperature"), hum = num(c, by("humidity")), pm = num(c, by("pm25"));
+  const pill = (icon, label, value) => html`<span class="hp-pill"><ha-icon icon=${icon}></ha-icon>${label ? html`<em>${label}</em>` : nothing}${value}</span>`;
+  return html`<div class="hp-pills">
+    ${out != null ? pill("mdi:white-balance-sunny", "Outside", `${out.toFixed(1)}°`) : nothing}
+    ${hum != null ? pill("mdi:water-outline", "", `${Math.round(hum)}%`) : nothing}
+    ${pm != null ? pill("mdi:weather-windy", "Air", AIRC.pm2_5[4](pm)) : nothing}</div>`;
+}
+
+// the room's temperature since midnight as a thin line, the setpoint dashed across it. History
+// comes once every ten minutes; the live reading ends the line.
+function hpTrend(c, hp) {
+  const e = c._st(hp);
+  if (!e) return nothing;
+  const d0 = new Date(); d0.setHours(0, 0, 0, 0);
+  const h = c._hpHist;
+  if (!c._hpBusy && (!h || h.day !== +d0 || Date.now() - h.at > 600000)) {
+    c._hpBusy = true;
+    c.hass.callWS({ type: "history/history_during_period", start_time: d0.toISOString(), entity_ids: [hp],
+      minimal_response: false, no_attributes: false, significant_changes_only: false })
+      .then((r) => {
+        const pts = (r[hp] || []).map((x) => [(x.lu || x.lc) * 1000, (x.a || {}).current_temperature])
+          .filter(([t, v]) => typeof v === "number" && t >= +d0);
+        c._hpHist = { day: +d0, at: Date.now(), pts };
+      })
+      .catch(() => { c._hpHist = { day: +d0, at: Date.now(), pts: [] }; })
+      .finally(() => { c._hpBusy = false; c.requestUpdate(); });
+  }
+  const now = Date.now(), cur = e.attributes.current_temperature, set = e.attributes.temperature;
+  const pts = ((h && h.day === +d0 && h.pts) || []).concat(typeof cur === "number" ? [[now, cur]] : []);
+  if (pts.length < 2) return html`<div class="hp-trend"></div>`;
+  const vals = pts.map((p) => p[1]).concat(typeof set === "number" ? [set] : []);
+  const lo = Math.min(...vals) - 0.4, hi = Math.max(...vals) + 0.4;
+  const X = (t) => ((t - +d0) / (now - +d0) * 1000).toFixed(1), Y = (v) => ((hi - v) / (hi - lo) * 100).toFixed(1);
+  const line = "M" + pts.map(([t, v]) => `${X(t)},${Y(v)}`).join(" L");
+  return html`<div class="hp-trend">
+    <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+      <path class="ar" d="${line} L1000,100 L${X(pts[0][0])},100 Z"></path>
+      ${typeof set === "number" ? svg`<line x1="0" x2="1000" y1=${Y(set)} y2=${Y(set)}></line>` : nothing}
+      <path class="ln" d=${line}></path></svg>
+    <i class="dot" style="top:${Y(pts[pts.length - 1][1])}%"></i></div>`;
+}
+
 // Main: the Rooms pieces split down the middle. Calendar, shopping list and timer on the left; the heat
 // pump (the phone's tile, as tall as the calendar) and, beside the shopping list and timer, Scenes over
 // each room's light group.
@@ -466,7 +514,7 @@ function homePage(c) {
       <div class="rm-body">
         <div class="rm-side">${calendar(c)}<div class="hm-pair">${shoppingTile(c)}${timerCard(c)}</div></div>
         <div class="rm-main">
-          ${hp && c._st(hp) ? html`<div class="card ph-hp hm-hp">${c._thermostat(hp)}</div>` : nothing}
+          ${hp && c._st(hp) ? html`<div class="card ph-hp hm-hp">${c._thermostat(hp, { head: hpPills(c, hp), mid: hpTrend(c, hp) })}</div>` : nothing}
           <div class="hm-tiles">
             ${sec("Scenes", nothing, sceneTiles(c), "sm")}
             ${sec("Lights", html`<span class="rm-count">${on} on</span>
@@ -1069,7 +1117,25 @@ export const TABLET_CSS = css`
   .tablet .hm-pair { flex:none; height:350px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
   .tablet .hm-pair > .rm-card { min-height:0; max-height:none; }
   .tablet .m-home .rm-main > .hm-hp { flex:1 1 0; min-height:0; display:flex; flex-direction:column; }
-  .tablet .m-home .rm-main > .hm-hp .thermo { flex:1; align-content:space-between; }
+  /* head, then the reading and setpoint centred in what's left, then the day's line over the modes */
+  .tablet .m-home .rm-main > .hm-hp .thermo { flex:1; grid-template-rows:auto 1fr auto auto; gap:12px;
+    grid-template-areas:"head head" "now target" "trend trend" "modes modes"; }
+  .tablet .m-home .hm-hp .hp-now, .tablet .m-home .hm-hp .hp-target { align-self:center; margin-top:0; }
+  .tablet .hm-hp .pill-head { display:flex; align-items:center; gap:8px; }
+  .tablet .hm-hp .pill-head .pill-name { flex:1; }
+  .tablet .hp-pills { display:flex; gap:6px; }
+  .tablet .hp-pill { display:flex; align-items:center; gap:6px; height:32px; padding:0 12px; border-radius:999px; background:var(--inset);
+    font-size:14px; font-weight:600; white-space:nowrap; --mdc-icon-size:17px; }
+  .tablet .hp-pill em { font-style:normal; font-weight:500; color:var(--muted); }
+  .tablet .hp-pill:nth-child(1) ha-icon { color:#e0862f; } .tablet .hp-pill:nth-child(2) ha-icon { color:#3f86f2; }
+  .tablet .hp-pill:nth-child(3) ha-icon { color:#3f8f63; }
+  .tablet .hp-trend { grid-area:trend; position:relative; height:38px; }
+  .tablet .hp-trend svg { display:block; width:100%; height:100%; overflow:visible; }
+  .tablet .hp-trend .ar { fill:var(--accent); opacity:0.09; }
+  .tablet .hp-trend .ln { fill:none; stroke:var(--accent); stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke; }
+  .tablet .hp-trend line { stroke:var(--muted); stroke-width:1.5; stroke-dasharray:4 5; opacity:0.7; vector-effect:non-scaling-stroke; }
+  .tablet .hp-trend .dot { position:absolute; right:-6px; width:9px; height:9px; border-radius:50%; background:var(--accent);
+    border:2px solid #fff; transform:translateY(-50%); }
   .tablet .hm-tiles { flex:none; height:350px; display:flex; flex-direction:column; justify-content:space-between; }
   .tablet .hm-timer { overflow:hidden; }
   .tablet .tm-grid { flex:1; display:grid; grid-template-columns:repeat(3, 1fr); grid-auto-rows:1fr; gap:8px; min-height:0; }

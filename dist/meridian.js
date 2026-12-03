@@ -1461,6 +1461,56 @@ function calendar(c2) {
       <div class="cl-list">${out}</div>
     </div>`;
 }
+function hpPills(c2, hp) {
+  const rooms = realRooms(c2), has = (r2) => r2.sensors && r2.sensors.length;
+  const room = rooms.find((r2) => r2.climate === hp && has(r2)) || rooms.find(has);
+  const by = (dc) => room && (room.sensors.find((s2) => ((c2._st(s2.entity) || {}).attributes || {}).device_class === dc) || {}).entity;
+  const out = num(c2, c2._config.weather, "temperature"), hum = num(c2, by("humidity")), pm = num(c2, by("pm25"));
+  const pill = (icon2, label, value) => Z`<span class="hp-pill"><ha-icon icon=${icon2}></ha-icon>${label ? Z`<em>${label}</em>` : J}${value}</span>`;
+  return Z`<div class="hp-pills">
+    ${out != null ? pill("mdi:white-balance-sunny", "Outside", `${out.toFixed(1)}\xB0`) : J}
+    ${hum != null ? pill("mdi:water-outline", "", `${Math.round(hum)}%`) : J}
+    ${pm != null ? pill("mdi:weather-windy", "Air", AIRC.pm2_5[4](pm)) : J}</div>`;
+}
+function hpTrend(c2, hp) {
+  const e2 = c2._st(hp);
+  if (!e2) return J;
+  const d0 = /* @__PURE__ */ new Date();
+  d0.setHours(0, 0, 0, 0);
+  const h2 = c2._hpHist;
+  if (!c2._hpBusy && (!h2 || h2.day !== +d0 || Date.now() - h2.at > 6e5)) {
+    c2._hpBusy = true;
+    c2.hass.callWS({
+      type: "history/history_during_period",
+      start_time: d0.toISOString(),
+      entity_ids: [hp],
+      minimal_response: false,
+      no_attributes: false,
+      significant_changes_only: false
+    }).then((r2) => {
+      const pts2 = (r2[hp] || []).map((x3) => [(x3.lu || x3.lc) * 1e3, (x3.a || {}).current_temperature]).filter(([t3, v2]) => typeof v2 === "number" && t3 >= +d0);
+      c2._hpHist = { day: +d0, at: Date.now(), pts: pts2 };
+    }).catch(() => {
+      c2._hpHist = { day: +d0, at: Date.now(), pts: [] };
+    }).finally(() => {
+      c2._hpBusy = false;
+      c2.requestUpdate();
+    });
+  }
+  const now = Date.now(), cur = e2.attributes.current_temperature, set = e2.attributes.temperature;
+  const pts = (h2 && h2.day === +d0 && h2.pts || []).concat(typeof cur === "number" ? [[now, cur]] : []);
+  if (pts.length < 2) return Z`<div class="hp-trend"></div>`;
+  const vals = pts.map((p2) => p2[1]).concat(typeof set === "number" ? [set] : []);
+  const lo = Math.min(...vals) - 0.4, hi = Math.max(...vals) + 0.4;
+  const X2 = (t3) => ((t3 - +d0) / (now - +d0) * 1e3).toFixed(1), Y2 = (v2) => ((hi - v2) / (hi - lo) * 100).toFixed(1);
+  const line = "M" + pts.map(([t3, v2]) => `${X2(t3)},${Y2(v2)}`).join(" L");
+  return Z`<div class="hp-trend">
+    <svg viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">
+      <path class="ar" d="${line} L1000,100 L${X2(pts[0][0])},100 Z"></path>
+      ${typeof set === "number" ? q`<line x1="0" x2="1000" y1=${Y2(set)} y2=${Y2(set)}></line>` : J}
+      <path class="ln" d=${line}></path></svg>
+    <i class="dot" style="top:${Y2(pts[pts.length - 1][1])}%"></i></div>`;
+}
 function homePage(c2) {
   const n2 = /* @__PURE__ */ new Date(), h2 = n2.getHours();
   const greet = h2 < 5 ? "Good night" : h2 < 12 ? "Good morning" : h2 < 17 ? "Good afternoon" : "Good evening";
@@ -1476,7 +1526,7 @@ function homePage(c2) {
       <div class="rm-body">
         <div class="rm-side">${calendar(c2)}<div class="hm-pair">${shoppingTile(c2)}${timerCard(c2)}</div></div>
         <div class="rm-main">
-          ${hp && c2._st(hp) ? Z`<div class="card ph-hp hm-hp">${c2._thermostat(hp)}</div>` : J}
+          ${hp && c2._st(hp) ? Z`<div class="card ph-hp hm-hp">${c2._thermostat(hp, { head: hpPills(c2, hp), mid: hpTrend(c2, hp) })}</div>` : J}
           <div class="hm-tiles">
             ${sec("Scenes", J, sceneTiles(c2), "sm")}
             ${sec(
@@ -2070,7 +2120,25 @@ var TABLET_CSS = o`
   .tablet .hm-pair { flex:none; height:350px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
   .tablet .hm-pair > .rm-card { min-height:0; max-height:none; }
   .tablet .m-home .rm-main > .hm-hp { flex:1 1 0; min-height:0; display:flex; flex-direction:column; }
-  .tablet .m-home .rm-main > .hm-hp .thermo { flex:1; align-content:space-between; }
+  /* head, then the reading and setpoint centred in what's left, then the day's line over the modes */
+  .tablet .m-home .rm-main > .hm-hp .thermo { flex:1; grid-template-rows:auto 1fr auto auto; gap:12px;
+    grid-template-areas:"head head" "now target" "trend trend" "modes modes"; }
+  .tablet .m-home .hm-hp .hp-now, .tablet .m-home .hm-hp .hp-target { align-self:center; margin-top:0; }
+  .tablet .hm-hp .pill-head { display:flex; align-items:center; gap:8px; }
+  .tablet .hm-hp .pill-head .pill-name { flex:1; }
+  .tablet .hp-pills { display:flex; gap:6px; }
+  .tablet .hp-pill { display:flex; align-items:center; gap:6px; height:32px; padding:0 12px; border-radius:999px; background:var(--inset);
+    font-size:14px; font-weight:600; white-space:nowrap; --mdc-icon-size:17px; }
+  .tablet .hp-pill em { font-style:normal; font-weight:500; color:var(--muted); }
+  .tablet .hp-pill:nth-child(1) ha-icon { color:#e0862f; } .tablet .hp-pill:nth-child(2) ha-icon { color:#3f86f2; }
+  .tablet .hp-pill:nth-child(3) ha-icon { color:#3f8f63; }
+  .tablet .hp-trend { grid-area:trend; position:relative; height:38px; }
+  .tablet .hp-trend svg { display:block; width:100%; height:100%; overflow:visible; }
+  .tablet .hp-trend .ar { fill:var(--accent); opacity:0.09; }
+  .tablet .hp-trend .ln { fill:none; stroke:var(--accent); stroke-width:2.5; stroke-linejoin:round; stroke-linecap:round; vector-effect:non-scaling-stroke; }
+  .tablet .hp-trend line { stroke:var(--muted); stroke-width:1.5; stroke-dasharray:4 5; opacity:0.7; vector-effect:non-scaling-stroke; }
+  .tablet .hp-trend .dot { position:absolute; right:-6px; width:9px; height:9px; border-radius:50%; background:var(--accent);
+    border:2px solid #fff; transform:translateY(-50%); }
   .tablet .hm-tiles { flex:none; height:350px; display:flex; flex-direction:column; justify-content:space-between; }
   .tablet .hm-timer { overflow:hidden; }
   .tablet .tm-grid { flex:1; display:grid; grid-template-columns:repeat(3, 1fr); grid-auto-rows:1fr; gap:8px; min-height:0; }
@@ -5962,7 +6030,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.48.9";
+var VERSION = "0.49.1";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
@@ -9355,7 +9423,8 @@ var OverlookShow = class extends dt {
     if (done || timeout && Date.now() >= d2.until) this._drag = null;
   }
   // --- heat pump: actual temperature, -/+ for the target, a button per mode ----
-  _thermostat(id = this._config.climate) {
+  // `extra.head` sits beside the name, `extra.mid` above the mode buttons (the kitchen's Main page)
+  _thermostat(id = this._config.climate, extra = {}) {
     const e2 = this._st(id);
     if (!e2) return J;
     const a2 = e2.attributes, mode = e2.state, step = a2.target_temp_step || 0.5;
@@ -9365,7 +9434,7 @@ var OverlookShow = class extends dt {
     const modes = [["heat", "Heat", "mdi:fire"], ["cool", "Cool", "mdi:snowflake"], ["off", "Off", "mdi:power"]].filter(([m2]) => (a2.hvac_modes || []).includes(m2));
     return Z`
       <div class="thermo">
-        <div class="pill-head"><div class="pill-name">Heat pump</div></div>
+        <div class="pill-head"><div class="pill-name">Heat pump</div>${extra.head || J}</div>
         <div class="hp-now ${this._links()[id] ? "linked" : ""}" @click=${() => {
       if (this._links()[id]) this._open(id);
     }}>
@@ -9380,6 +9449,7 @@ var OverlookShow = class extends dt {
           <button class="hp-step" title="Warmer" @click=${() => this._nudge(e2, step)}>
             <ha-icon icon="mdi:plus"></ha-icon></button>
         </div>
+        ${extra.mid || J}
         <div class="modes">
           ${modes.map(([m2, name, icon2]) => Z`
             <button class="mode ${mode === m2 ? "on " + m2 : ""}"
