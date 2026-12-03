@@ -1001,7 +1001,7 @@ export const TABLET_CSS = css`
   .tablet .pg-hi > span:not(.rm-count) { font-family:inherit; font-size:17px; font-weight:600; color:var(--muted); letter-spacing:0; }
   .tablet .pg-hi .rm-count { font-family:var(--font, inherit); align-self:center; letter-spacing:0; }
   .tablet .rm-grid.row { grid-template-columns:none; grid-auto-flow:column; grid-auto-columns:calc((100% - 48px) / 5); overflow-x:auto; scrollbar-width:none;
-    overscroll-behavior-x:contain; scroll-snap-type:x mandatory; scroll-padding:0 8px; padding:12px 8px; margin:-12px -8px; }
+    overscroll-behavior-x:contain; scroll-snap-type:x mandatory; scroll-padding:0 8px; padding:12px 8px 36px; margin:-12px -8px -36px; }
   .tablet .rm-grid.row::-webkit-scrollbar { display:none; } .tablet .rm-grid.row > .rt { scroll-snap-align:start; }
   .tablet .rm-card.shop2 { flex:0 1 auto; min-height:150px; max-height:360px; overflow:hidden; gap:6px; }
   .tablet .sh2-list { flex:1; min-height:0; overflow-y:auto; scrollbar-width:none; display:flex; flex-direction:column; }
@@ -1096,6 +1096,11 @@ export const TABLET_CSS = css`
   .tablet .m-rooms { height:100%; display:flex; flex-direction:column; gap:16px; min-height:0; margin-top:-58px; }
   .tablet .rm-chips { display:flex; gap:10px; }
   .tablet .rm-body { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 350px; gap:18px; }
+  /* the columns scroll, and a scroller clips its children's shadows at its edge: pad each column out
+     into the gap (half each), the page margin and the space below, and pull the box back by the same */
+  .tablet .rm-body > .rm-main, .tablet .rm-body > .rm-side { padding:9px 9px 36px; margin:-9px -9px -36px; }
+  .tablet .rm-body > :first-child { padding-left:24px; margin-left:-24px; }
+  .tablet .rm-body > :last-child { padding-right:24px; margin-right:-24px; }
   .tablet .rm-main { min-height:0; overflow-y:auto; scrollbar-width:none; display:flex; flex-direction:column; gap:14px; }
   .tablet .rm-h { display:flex; align-items:center; gap:10px; font-weight:700; font-size:17px; margin:0 2px 8px; }
   .tablet .rm-count { background:color-mix(in srgb, var(--accent) 14%, transparent); color:var(--accent); font-size:13px; padding:3px 9px; border-radius:999px; }
