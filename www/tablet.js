@@ -449,15 +449,15 @@ function calendar(c) {
     </div>`;
 }
 
-// Main: the Rooms pieces split down the middle. Calendar and shopping list on the left; the heat
-// pump (the phone's tile), scenes and each room's light group on the right.
+// Main: the Rooms pieces split down the middle. Calendar, shopping list and timer on the left; the heat
+// pump (the phone's tile, as tall as the calendar) and, beside the shopping list and timer, a row of
+// scenes over each room's light group, with no headings.
 function homePage(c) {
   const n = new Date(), h = n.getHours();
   const greet = h < 5 ? "Good night" : h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
   // one tile per room: its light group, or its only light when it has no group (the guest room)
   const groups = realRooms(c).map((r) => { const one = (r.lights || []).length === 1 ? r.lights[0].entity : null;
     return r.group || one ? { entity: r.group || one, name: r.name, icon: r.icon } : null; }).filter(Boolean);
-  const on = groups.filter((l) => (c._st(l.entity) || {}).state === "on").length;
   const hp = c._config.climate;
   return html`
     <div class="m-rooms m-home">
@@ -466,10 +466,8 @@ function homePage(c) {
         <div class="rm-side">${calendar(c)}<div class="hm-pair">${shoppingTile(c)}${timerCard(c)}</div></div>
         <div class="rm-main">
           ${hp && c._st(hp) ? html`<div class="card ph-hp hm-hp">${c._thermostat(hp)}</div>` : nothing}
-          ${sec("Scenes", nothing, sceneTiles(c), "sm")}
-          ${sec("Lights", html`<span class="rm-count">${on} on</span>
-              <button class="rm-off" @click=${() => c._call("light", "turn_off", { entity_id: groups.map((l) => l.entity) })}>All off</button>`,
-            groups.map((l) => x2(c._lightTile(l))))}
+          <div class="hm-tiles"><div class="rm-grid sm">${sceneTiles(c)}</div>
+            <div class="rm-grid">${groups.map((l) => x2(c._lightTile(l)))}</div></div>
         </div>
       </div>
     </div>
@@ -1066,6 +1064,9 @@ export const TABLET_CSS = css`
   .tablet .sheet.t-pop { width:min(560px, 90vw); }
   .tablet .hm-pair { flex:none; height:350px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
   .tablet .hm-pair > .rm-card { min-height:0; max-height:none; }
+  .tablet .m-home .rm-main > .hm-hp { flex:1 1 0; min-height:0; display:flex; flex-direction:column; }
+  .tablet .m-home .rm-main > .hm-hp .thermo { flex:1; align-content:space-between; }
+  .tablet .hm-tiles { flex:none; height:350px; display:flex; flex-direction:column; justify-content:space-between; }
   .tablet .hm-timer { overflow:hidden; }
   .tablet .tm-grid { flex:1; display:grid; grid-template-columns:repeat(3, 1fr); grid-auto-rows:1fr; gap:8px; min-height:0; }
   .tablet .tm-grid > .tm-own { grid-column:1 / -1; flex-direction:row; gap:10px; }

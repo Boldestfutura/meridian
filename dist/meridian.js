@@ -1468,7 +1468,6 @@ function homePage(c2) {
     const one = (r2.lights || []).length === 1 ? r2.lights[0].entity : null;
     return r2.group || one ? { entity: r2.group || one, name: r2.name, icon: r2.icon } : null;
   }).filter(Boolean);
-  const on = groups.filter((l2) => (c2._st(l2.entity) || {}).state === "on").length;
   const hp = c2._config.climate;
   return Z`
     <div class="m-rooms m-home">
@@ -1477,13 +1476,8 @@ function homePage(c2) {
         <div class="rm-side">${calendar(c2)}<div class="hm-pair">${shoppingTile(c2)}${timerCard(c2)}</div></div>
         <div class="rm-main">
           ${hp && c2._st(hp) ? Z`<div class="card ph-hp hm-hp">${c2._thermostat(hp)}</div>` : J}
-          ${sec("Scenes", J, sceneTiles(c2), "sm")}
-          ${sec(
-    "Lights",
-    Z`<span class="rm-count">${on} on</span>
-              <button class="rm-off" @click=${() => c2._call("light", "turn_off", { entity_id: groups.map((l2) => l2.entity) })}>All off</button>`,
-    groups.map((l2) => x2(c2._lightTile(l2)))
-  )}
+          <div class="hm-tiles"><div class="rm-grid sm">${sceneTiles(c2)}</div>
+            <div class="rm-grid">${groups.map((l2) => x2(c2._lightTile(l2)))}</div></div>
         </div>
       </div>
     </div>
@@ -2068,6 +2062,9 @@ var TABLET_CSS = o`
   .tablet .sheet.t-pop { width:min(560px, 90vw); }
   .tablet .hm-pair { flex:none; height:350px; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
   .tablet .hm-pair > .rm-card { min-height:0; max-height:none; }
+  .tablet .m-home .rm-main > .hm-hp { flex:1 1 0; min-height:0; display:flex; flex-direction:column; }
+  .tablet .m-home .rm-main > .hm-hp .thermo { flex:1; align-content:space-between; }
+  .tablet .hm-tiles { flex:none; height:350px; display:flex; flex-direction:column; justify-content:space-between; }
   .tablet .hm-timer { overflow:hidden; }
   .tablet .tm-grid { flex:1; display:grid; grid-template-columns:repeat(3, 1fr); grid-auto-rows:1fr; gap:8px; min-height:0; }
   .tablet .tm-grid > .tm-own { grid-column:1 / -1; flex-direction:row; gap:10px; }
@@ -5958,7 +5955,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.48.7";
+var VERSION = "0.48.8";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
