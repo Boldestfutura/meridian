@@ -239,6 +239,10 @@ default; HA's own pages and the Phone Show's sections view use it.
 - `climate.living_room` is named "Heatpump". Entity ids were renamed on 2026-10-20 to
   match reality (bedside_left / bedside_right / mushroom_lamp / smart_plug). If you
   rename, rename the whole device.
+- `switch.smart_plug` (living room) is the Christmas lights. Since 2026-12-05 it is also
+  `light.christmas_lights` (a "change device type" helper), which is a member of
+  `light.living_room` and `light.all_lights`, so every All off and Goodnight turn it off.
+  The Christmas automations still drive the switch.
 - **Presence is iPhone-only.** An iPad attached to a person pins them at home and silently
   kills the away automations.
 - `input_boolean.guest_mode` blocks the two "everyone away" automations and counts as
