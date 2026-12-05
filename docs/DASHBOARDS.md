@@ -270,8 +270,9 @@ scene squares, room light buttons and the Echo's control tiles fade their on/off
 0.25 s instead of flipping.
 
 Numbers that change count to their new value over 0.5 s instead of jumping: `count(v, dp)` in
-`www/tablet.js` renders `<meridian-num>` (heat pump reading and setpoint, volume percentages, air
-readings, the detail pop-up's big number). The first value shows at once.
+`www/tablet.js` renders `<meridian-num>` (heat pump reading and setpoint, air readings, the detail
+pop-up's big number). The first value shows at once. Volume percentages just change (since
+0.50.3, at Cameron's ask).
 
 On the Kitchen Display and the Echo, the sunset and sunrise switch between light and dark is a
 1.6 s cross-fade of the whole page (`fadeScheme`, the browser's View Transitions); the cards that

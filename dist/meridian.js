@@ -1770,7 +1770,7 @@ function nowCard(c2, p2) {
             <button class="round small" @click=${() => skip("media_next_track")}><ha-icon icon="mdi:skip-next"></ha-icon></button></div>
           ${va.volume_level != null ? Z`<div class="ctl2-vol">
             <button class="round small" @click=${() => step(-0.02)}><ha-icon icon="mdi:minus"></ha-icon></button>
-            <b>${count(Math.round(va.volume_level * 100), 0, "%")}</b>
+            <b>${Math.round(va.volume_level * 100)}%</b>
             <button class="round small" @click=${() => step(0.02)}><ha-icon icon="mdi:plus"></ha-icon></button></div>` : J}
         </div>
       </div>
@@ -6286,7 +6286,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.50.2";
+var VERSION = "0.50.3";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
@@ -8573,7 +8573,7 @@ var OverlookShow = class extends dt {
             <div class="media-title">${this._title(a2) || (off ? "Off" : "Nothing playing")}</div>
             ${this._artist(a2) ? Z`<div class="media-artist">${this._artist(a2)}</div>` : J}
           </div>
-          ${card ? vol != null ? Z`<span class="where-vol">${count(Math.round(vol * 100), 0, "%")}</span>` : J : e2.attributes.supported_features & 128 ? Z`
+          ${card ? vol != null ? Z`<span class="where-vol">${Math.round(vol * 100)}%</span>` : J : e2.attributes.supported_features & 128 ? Z`
             <button class="round small ${off ? "" : "power-on"}" title="Power" @click=${() => mp(off ? "turn_on" : "turn_off")}>
               <ha-icon icon="mdi:power"></ha-icon></button>` : J}
         </div>
@@ -8773,7 +8773,7 @@ var OverlookShow = class extends dt {
     const step = (d2) => () => this._call("media_player", "volume_set", { entity_id: id, volume_level: clamp(Math.round((vol + d2) * 100) / 100, 0, 1) });
     return Z`
       <div class="card player ${phone && pic ? "has-art" : ""} ${phone && showVol ? "has-vol" : ""}" style=${phone && pic ? `--art:url('${pic}')` : ""}>
-        ${phone && showVol ? Z`<span class="ph-vol">${count(pct, 0, "%")}</span>` : J}
+        ${phone && showVol ? Z`<span class="ph-vol">${pct}%</span>` : J}
         <div class="player-row" @click=${() => {
       if (this._links()[id]) this._open(id);
     }}>
@@ -8798,7 +8798,7 @@ var OverlookShow = class extends dt {
         ${showVol && !phone ? Z`
           <div class="vol vol-pair vol-pct">
             <button class="round small" @click=${step(-VOL_STEP)}><ha-icon icon="mdi:minus"></ha-icon></button>
-            <span class="where-vol">${count(pct, 0, "%")}</span>
+            <span class="where-vol">${pct}%</span>
             <button class="round small" @click=${step(VOL_STEP)}><ha-icon icon="mdi:plus"></ha-icon></button>
           </div>` : J}
         ${powerTile ? Z`
@@ -9312,7 +9312,7 @@ var OverlookShow = class extends dt {
             <span>${sp.name}</span>
             <ha-icon class="chev" icon="mdi:chevron-down"></ha-icon>
           </button>
-          ${vol != null ? Z`<span class="where-vol">${count(Math.round(vol * 100), 0, "%")}</span>` : J}
+          ${vol != null ? Z`<span class="where-vol">${Math.round(vol * 100)}%</span>` : J}
         </div>
         ${vol != null ? Z`
           <div class="vol ${pair ? "vol-pair" : ""}">
@@ -12990,7 +12990,7 @@ var MeridianLargeTile = class extends EchoPiece {
             <div class="media-title">${this._title(a2) || (off ? "Off" : "Nothing playing")}</div>
             ${this._artist(a2) || this._src(a2) ? Z`<div class="media-artist">${this._artist(a2) || this._src(a2)}</div>` : J}
           </div>
-          ${vol != null ? Z`<span class="where-vol">${count(Math.round(vol * 100), 0, "%")}</span>` : J}
+          ${vol != null ? Z`<span class="where-vol">${Math.round(vol * 100)}%</span>` : J}
         </div>
         ${dur2 ? wave(pos / dur2, playing, "mini-track") : Z`<div class="mini-track"></div>`}
         <div class="mini-row">

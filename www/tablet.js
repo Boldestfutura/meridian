@@ -75,7 +75,7 @@ class MeridianWave extends HTMLElement {
 if (!customElements.get("meridian-wave")) customElements.define("meridian-wave", MeridianWave);
 
 // A number that counts to its new value (0.5 s, easing out) instead of jumping: temperatures,
-// volume, the heat pump setpoint, air readings. count(v, dp) rounds to dp decimals the way the
+// the heat pump setpoint, air readings (not volume: it just changes, 0.50.3). count(v, dp) rounds to dp decimals the way the
 // plain text did (19.5, 19, not 19.0); the first value shows at once.
 class MeridianNum extends HTMLElement {
   set value(v) {
@@ -771,7 +771,7 @@ function nowCard(c, p) {
             <button class="round small" @click=${() => skip("media_next_track")}><ha-icon icon="mdi:skip-next"></ha-icon></button></div>
           ${va.volume_level != null ? html`<div class="ctl2-vol">
             <button class="round small" @click=${() => step(-0.02)}><ha-icon icon="mdi:minus"></ha-icon></button>
-            <b>${count(Math.round(va.volume_level * 100), 0, "%")}</b>
+            <b>${Math.round(va.volume_level * 100)}%</b>
             <button class="round small" @click=${() => step(0.02)}><ha-icon icon="mdi:plus"></ha-icon></button></div>` : nothing}
         </div>
       </div>
