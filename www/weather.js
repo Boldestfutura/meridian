@@ -58,7 +58,12 @@ const clock = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padSta
 // 10am, 4:30pm: the short form for a UV window
 const hm = (d) => `${d.getHours() % 12 || 12}${d.getMinutes() ? ":" + String(d.getMinutes()).padStart(2, "0") : ""}${d.getHours() < 12 ? "am" : "pm"}`;
 // the UV scale as a coloured bar, 0 to 11+, with today's peak marked on it
-const uvBar = (uv) => html`<div class="uvbar"><u style="left:${Math.min(100, Math.max(0, num(uv) || 0) / 11 * 100)}%"></u></div>`;
+// with `now` (Open-Meteo's live UV) the stretch from now to the peak is lit and the rest dimmed
+const uvPos = (v) => Math.min(100, Math.max(0, num(v) || 0) / 11 * 100);
+const uvBar = (uv, now) => {
+  const a = now == null ? null : uvPos(Math.min(num(now), num(uv) || 0)), b = uvPos(uv);
+  return html`<div class="uvbar ${a == null ? "" : "ranged"}">${a == null ? nothing : html`<i style="left:${a}%;width:${Math.max(0, b - a)}%;background-size:${b > a ? 100 * 100 / (b - a) : 100}% 100%;background-position:${b - a < 100 ? a / (100 - (b - a)) * 100 : 0}% 0"></i><s style="left:${a}%"></s>`}<u style="left:${b}%"></u></div>`;
+};
 const num = (v) => { const n = parseFloat(v); return isFinite(n) ? n : null; };
 const round = (v) => v == null || !isFinite(v) ? "–" : Math.round(v);
 const icon = (cond, night) => {
@@ -186,8 +191,8 @@ export function wxMorning(c, opt) {
       <div class="mf-tiles">
         ${tile("mdi:umbrella", "Rain", rain != null ? `${rain}%` : "–", mm && mm !== "0" ? `${mm} mm` : rain != null && rain < 20 ? "Unlikely" : "")}
         <div class="mf-tile"><span class="mf-k"><ha-icon icon="mdi:weather-sunny-alert"></ha-icon>UV</span>
-          <b>${uv ?? "–"}<span class="mf-cat">${fc("uv_category") || ""}</span></b>${uvBar(uv)}
-          <small>${uvS && uvE ? `Protect ${hm(new Date(uvS))}–${hm(new Date(uvE))}` : "Today's peak"}</small></div>
+          <b>${uv ?? "–"}<span class="mf-cat">${fc("uv_category") || ""}</span></b>${uvBar(uv, num(fc("uv_now")))}
+          <small>${[num(fc("uv_now")) != null ? `Now ${fc("uv_now")}` : "", uvS && uvE ? `protect ${hm(new Date(uvS))}–${hm(new Date(uvE))}` : ""].filter(Boolean).join(" · ").replace(/^p/, "P") || "Today's peak"}</small></div>
         ${tile("mdi:weather-windy", "Wind", `${round(obs("wind_speed_kilometre"))} km/h`, [dir && `From the ${dir}`, gust != null && `gusts ${round(gust)}`].filter(Boolean).join(", "))}
       </div>
       ${slots.length ? html`<div class="mf-hours">${slots.map((f) => {
@@ -355,6 +360,11 @@ export const WX_CSS = css`
   /* UV: the scale from low (green) to extreme (violet), today's peak as a ringed dot */
   .uvbar { position: relative; height: 6px; border-radius: 3px; margin: 6px 6px 4px;
            background: linear-gradient(90deg, #5ad06a, #f2d14a, #f39a43, #ef5a4a, #b05ad6); }
+  /* ranged: the whole scale faded, now-to-peak at full colour, now as a small dot */
+  .uvbar.ranged::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(255, 255, 255, 0.6); }
+  .uvbar i { position: absolute; top: 0; bottom: 0; border-radius: inherit; overflow: hidden;
+             background-image: linear-gradient(90deg, #5ad06a, #f2d14a, #f39a43, #ef5a4a, #b05ad6); }
+  .uvbar s { position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: rgba(0, 0, 0, 0.55); }
   .uvbar u { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
              background: #fff; box-shadow: 0 0 0 2.5px rgba(0, 0, 0, 0.55); }
   .wp-pill ha-icon { color: var(--warm); }
@@ -415,6 +425,7 @@ export const WX_CSS = css`
   .mf-cat { font-size: 3.6vh; font-weight: 700; opacity: 0.7; margin-left: 1.2vw; }
   .mf-tile .uvbar { height: 1.2vh; border-radius: 0.6vh; margin: 1.4vh 1.2vh 0.8vh; }
   .mf-tile .uvbar u { width: 2.4vh; height: 2.4vh; margin: -1.2vh 0 0 -1.2vh; }
+  .mf-tile .uvbar s { width: 1.4vh; height: 1.4vh; margin: -0.7vh 0 0 -0.7vh; }
   .mf-tile small { font-weight: 600; font-size: min(3.2vh, 1.6vw); opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mf-hours { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1vw; padding: 1.4vh 1.6vw;
         border-radius: 3.6vh; background: rgba(255, 255, 255, 0.4); }

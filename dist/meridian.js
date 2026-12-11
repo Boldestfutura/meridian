@@ -4440,7 +4440,7 @@ async function openMeteo(lat, lon, cfg) {
     timezone: "auto",
     forecast_days: 8,
     wind_speed_unit: "kmh",
-    current: "temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure,precipitation",
+    current: "uv_index,temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure,precipitation",
     hourly: "temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index",
     daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max"
   });
@@ -4480,6 +4480,8 @@ async function openMeteo(lat, lon, cfg) {
     fc("uv_category", uvWord(uv)),
     fc("uv_start_time", uvS),
     fc("uv_end_time", uvE),
+    fc("uv_now", c2.uv_index == null ? null : Math.round(c2.uv_index)),
+    // not a BoM sensor: BoM has no live UV
     fc("rain_chance", D2.precipitation_probability_max[0]),
     fc("rain_amount_range", mm == null ? null : mm < 0.5 ? "0" : String(Math.round(mm))),
     obs("rain_since_9am", mm)
@@ -4577,7 +4579,11 @@ var DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 var hourLabel = (d2) => `${d2.getHours() % 12 || 12}${d2.getHours() < 12 ? "am" : "pm"}`;
 var clock = (d2) => `${d2.getHours() % 12 || 12}:${String(d2.getMinutes()).padStart(2, "0")}${d2.getHours() < 12 ? "am" : "pm"}`;
 var hm = (d2) => `${d2.getHours() % 12 || 12}${d2.getMinutes() ? ":" + String(d2.getMinutes()).padStart(2, "0") : ""}${d2.getHours() < 12 ? "am" : "pm"}`;
-var uvBar = (uv) => Z`<div class="uvbar"><u style="left:${Math.min(100, Math.max(0, num2(uv) || 0) / 11 * 100)}%"></u></div>`;
+var uvPos = (v2) => Math.min(100, Math.max(0, num2(v2) || 0) / 11 * 100);
+var uvBar = (uv, now) => {
+  const a2 = now == null ? null : uvPos(Math.min(num2(now), num2(uv) || 0)), b2 = uvPos(uv);
+  return Z`<div class="uvbar ${a2 == null ? "" : "ranged"}">${a2 == null ? J : Z`<i style="left:${a2}%;width:${Math.max(0, b2 - a2)}%;background-size:${b2 > a2 ? 100 * 100 / (b2 - a2) : 100}% 100%;background-position:${b2 - a2 < 100 ? a2 / (100 - (b2 - a2)) * 100 : 0}% 0"></i><s style="left:${a2}%"></s>`}<u style="left:${b2}%"></u></div>`;
+};
 var num2 = (v2) => {
   const n2 = parseFloat(v2);
   return isFinite(n2) ? n2 : null;
@@ -4735,8 +4741,8 @@ function wxMorning(c2, opt) {
       <div class="mf-tiles">
         ${tile("mdi:umbrella", "Rain", rain != null ? `${rain}%` : "\u2013", mm && mm !== "0" ? `${mm} mm` : rain != null && rain < 20 ? "Unlikely" : "")}
         <div class="mf-tile"><span class="mf-k"><ha-icon icon="mdi:weather-sunny-alert"></ha-icon>UV</span>
-          <b>${uv ?? "\u2013"}<span class="mf-cat">${fc("uv_category") || ""}</span></b>${uvBar(uv)}
-          <small>${uvS && uvE ? `Protect ${hm(new Date(uvS))}\u2013${hm(new Date(uvE))}` : "Today's peak"}</small></div>
+          <b>${uv ?? "\u2013"}<span class="mf-cat">${fc("uv_category") || ""}</span></b>${uvBar(uv, num2(fc("uv_now")))}
+          <small>${[num2(fc("uv_now")) != null ? `Now ${fc("uv_now")}` : "", uvS && uvE ? `protect ${hm(new Date(uvS))}\u2013${hm(new Date(uvE))}` : ""].filter(Boolean).join(" \xB7 ").replace(/^p/, "P") || "Today's peak"}</small></div>
         ${tile("mdi:weather-windy", "Wind", `${round(obs("wind_speed_kilometre"))} km/h`, [dir && `From the ${dir}`, gust != null && `gusts ${round(gust)}`].filter(Boolean).join(", "))}
       </div>
       ${slots.length ? Z`<div class="mf-hours">${slots.map((f2) => {
@@ -4957,6 +4963,11 @@ var WX_CSS = o`
   /* UV: the scale from low (green) to extreme (violet), today's peak as a ringed dot */
   .uvbar { position: relative; height: 6px; border-radius: 3px; margin: 6px 6px 4px;
            background: linear-gradient(90deg, #5ad06a, #f2d14a, #f39a43, #ef5a4a, #b05ad6); }
+  /* ranged: the whole scale faded, now-to-peak at full colour, now as a small dot */
+  .uvbar.ranged::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(255, 255, 255, 0.6); }
+  .uvbar i { position: absolute; top: 0; bottom: 0; border-radius: inherit; overflow: hidden;
+             background-image: linear-gradient(90deg, #5ad06a, #f2d14a, #f39a43, #ef5a4a, #b05ad6); }
+  .uvbar s { position: absolute; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: rgba(0, 0, 0, 0.55); }
   .uvbar u { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
              background: #fff; box-shadow: 0 0 0 2.5px rgba(0, 0, 0, 0.55); }
   .wp-pill ha-icon { color: var(--warm); }
@@ -5017,6 +5028,7 @@ var WX_CSS = o`
   .mf-cat { font-size: 3.6vh; font-weight: 700; opacity: 0.7; margin-left: 1.2vw; }
   .mf-tile .uvbar { height: 1.2vh; border-radius: 0.6vh; margin: 1.4vh 1.2vh 0.8vh; }
   .mf-tile .uvbar u { width: 2.4vh; height: 2.4vh; margin: -1.2vh 0 0 -1.2vh; }
+  .mf-tile .uvbar s { width: 1.4vh; height: 1.4vh; margin: -0.7vh 0 0 -0.7vh; }
   .mf-tile small { font-weight: 600; font-size: min(3.2vh, 1.6vw); opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mf-hours { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1vw; padding: 1.4vh 1.6vw;
         border-radius: 3.6vh; background: rgba(255, 255, 255, 0.4); }
@@ -6384,7 +6396,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.51.1";
+var VERSION = "0.51.2";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {

@@ -22,7 +22,7 @@ const POINTS16 = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", 
 
 export async function openMeteo(lat, lon, cfg) {
   const q = new URLSearchParams({ latitude: (+lat).toFixed(3), longitude: (+lon).toFixed(3), timezone: "auto", forecast_days: 8, wind_speed_unit: "kmh",
-    current: "temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure,precipitation",
+    current: "uv_index,temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure,precipitation",
     hourly: "temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index",
     daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max" });
   const res = await fetch("https://api.open-meteo.com/v1/forecast?" + q);
@@ -55,6 +55,7 @@ export async function openMeteo(lat, lon, cfg) {
     fc("icon_descriptor", DESC[cond0] || "cloudy"), fc("short_text", SHORT[cond0] || "Cloudy"),
     fc("uv_max_index", uv == null ? null : Math.round(uv)), fc("uv_category", uvWord(uv)),
     fc("uv_start_time", uvS), fc("uv_end_time", uvE),
+    fc("uv_now", c.uv_index == null ? null : Math.round(c.uv_index)),        // not a BoM sensor: BoM has no live UV
     fc("rain_chance", D.precipitation_probability_max[0]),
     fc("rain_amount_range", mm == null ? null : mm < 0.5 ? "0" : String(Math.round(mm))),
     obs("rain_since_9am", mm),
