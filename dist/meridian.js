@@ -4576,6 +4576,8 @@ var wxLabel = (cond) => LABEL[cond] || "";
 var DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 var hourLabel = (d2) => `${d2.getHours() % 12 || 12}${d2.getHours() < 12 ? "am" : "pm"}`;
 var clock = (d2) => `${d2.getHours() % 12 || 12}:${String(d2.getMinutes()).padStart(2, "0")}${d2.getHours() < 12 ? "am" : "pm"}`;
+var hm = (d2) => `${d2.getHours() % 12 || 12}${d2.getMinutes() ? ":" + String(d2.getMinutes()).padStart(2, "0") : ""}${d2.getHours() < 12 ? "am" : "pm"}`;
+var uvBar = (uv) => Z`<div class="uvbar"><u style="left:${Math.min(100, Math.max(0, num2(uv) || 0) / 11 * 100)}%"></u></div>`;
 var num2 = (v2) => {
   const n2 = parseFloat(v2);
   return isFinite(n2) ? n2 : null;
@@ -4732,7 +4734,9 @@ function wxMorning(c2, opt) {
       </div>
       <div class="mf-tiles">
         ${tile("mdi:umbrella", "Rain", rain != null ? `${rain}%` : "\u2013", mm && mm !== "0" ? `${mm} mm` : rain != null && rain < 20 ? "Unlikely" : "")}
-        ${tile("mdi:weather-sunny-alert", "UV", uv ? `${uv}` : "\u2013", [fc("uv_category"), uvS && uvE ? `${clock(new Date(uvS))}\u2013${clock(new Date(uvE))}` : ""].filter(Boolean).join(" \xB7 "))}
+        <div class="mf-tile"><span class="mf-k"><ha-icon icon="mdi:weather-sunny-alert"></ha-icon>UV</span>
+          <b>${uv ?? "\u2013"}<span class="mf-cat">${fc("uv_category") || ""}</span></b>${uvBar(uv)}
+          <small>${uvS && uvE ? `Protect ${hm(new Date(uvS))}\u2013${hm(new Date(uvE))}` : "Today's peak"}</small></div>
         ${tile("mdi:weather-windy", "Wind", `${round(obs("wind_speed_kilometre"))} km/h`, [dir && `From the ${dir}`, gust != null && `gusts ${round(gust)}`].filter(Boolean).join(", "))}
       </div>
       ${slots.length ? Z`<div class="mf-hours">${slots.map((f2) => {
@@ -4883,7 +4887,9 @@ function wxSection(c2, s2) {
       const tile = (ic, label, big, note) => Z`<div class="wp-tile"><span class="muted"><ha-icon icon=${ic}></ha-icon>${label}</span><b>${big}</b><small class="muted">${note}</small></div>`;
       return Z`<div class="wp-tiles">
         ${tile("mdi:weather-windy", "Wind", `${round(obs("wind_speed_kilometre"))} km/h`, [dir && `From the ${dir}`, gust != null && `gusts ${round(gust)}`].filter(Boolean).join(", "))}
-        ${tile("mdi:weather-sunny-alert", "UV today", uv ? `${uv} ${fc("uv_category") || ""}` : "\u2013", uvS && uvE ? `Cover up ${clock(new Date(uvS))}\u2013${clock(new Date(uvE))}` : "")}
+        <div class="wp-tile"><span class="muted"><ha-icon icon="mdi:weather-sunny-alert"></ha-icon>UV today</span>
+          <b>${uv ? `${uv} ${fc("uv_category") || ""}` : "\u2013"}</b>${uvBar(uv)}
+          <small class="muted">${uvS && uvE ? `Protect ${hm(new Date(uvS))}\u2013${hm(new Date(uvE))}` : ""}</small></div>
         ${tile("mdi:water-percent", "Humidity", `${round(obs("humidity"))}%`, dew != null ? `Dew point ${round(dew)}\xB0` : "")}
         ${tile(
         setNext ? "mdi:weather-sunset-down" : "mdi:weather-sunset-up",
@@ -4948,6 +4954,11 @@ var WX_CSS = o`
   .wp-tile ha-icon { --mdc-icon-size: 15px; }
   .wp-tile b { font-family: var(--display); font-size: 20px; font-weight: 700; }
   .wp-tile small { font-size: 12px; }
+  /* UV: the scale from low (green) to extreme (violet), today's peak as a ringed dot */
+  .uvbar { position: relative; height: 6px; border-radius: 3px; margin: 6px 6px 4px;
+           background: linear-gradient(90deg, #5ad06a, #f2d14a, #f39a43, #ef5a4a, #b05ad6); }
+  .uvbar u { position: absolute; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%;
+             background: #fff; box-shadow: 0 0 0 2.5px rgba(0, 0, 0, 0.55); }
   .wp-pill ha-icon { color: var(--warm); }
   .wp-pill.warned ha-icon { color: #e5484d; }
   /* the weather warning alert: a storm-dark screen with an amber edge breathing in (red when major) */
@@ -5003,6 +5014,9 @@ var WX_CSS = o`
   .mf-k { display: flex; align-items: center; gap: 1vh; font-weight: 700; font-size: min(3.4vh, 1.7vw); opacity: 0.65; }
   .mf-k ha-icon { --mdc-icon-size: 3.8vh; }
   .mf-tile b { font-family: var(--display); font-weight: 800; font-size: 7.6vh; line-height: 1; }
+  .mf-cat { font-size: 3.6vh; font-weight: 700; opacity: 0.7; margin-left: 1.2vw; }
+  .mf-tile .uvbar { height: 1.2vh; border-radius: 0.6vh; margin: 1.4vh 1.2vh 0.8vh; }
+  .mf-tile .uvbar u { width: 2.4vh; height: 2.4vh; margin: -1.2vh 0 0 -1.2vh; }
   .mf-tile small { font-weight: 600; font-size: min(3.2vh, 1.6vw); opacity: 0.7; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mf-hours { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1vw; padding: 1.4vh 1.6vw;
         border-radius: 3.6vh; background: rgba(255, 255, 255, 0.4); }
@@ -5402,8 +5416,8 @@ function locMap(c2, lat, lon, acc) {
   const mpp = 156543.03 * Math.cos(lat * Math.PI / 180) / n2;
   const r2 = Math.max(10, (acc || 0) / mpp);
   const home = c2._st("zone.home"), ha = home && home.attributes;
-  const hm = ha && ha.latitude != null ? [(mx(ha.longitude, n2) - cx) * T2, (my(ha.latitude, n2) - cy) * T2] : null;
-  const showHome = hm && Math.abs(hm[1]) < H2 / 2 - 12 && Math.hypot(hm[0], hm[1]) > 18;
+  const hm2 = ha && ha.latitude != null ? [(mx(ha.longitude, n2) - cx) * T2, (my(ha.latitude, n2) - cy) * T2] : null;
+  const showHome = hm2 && Math.abs(hm2[1]) < H2 / 2 - 12 && Math.hypot(hm2[0], hm2[1]) > 18;
   const sch = c2.getAttribute("scheme");
   const dark = sch ? sch === "dark" : matchMedia("(prefers-color-scheme: dark)").matches;
   const base = dark ? "World_Dark_Gray_Base" : "World_Light_Gray_Base";
@@ -5414,7 +5428,7 @@ function locMap(c2, lat, lon, acc) {
       <div class="dt-tiles">${tiles.map(([i2, j2, l2, t3]) => Z`<img style="${pos([l2, t3])}"
         src="${ESRI}/${base}/MapServer/tile/${z2}/${j2}/${(i2 % n2 + n2) % n2}" alt="" draggable="false">`)}</div>
       <i class="dt-acc" style="width:${r2 * 2}px;height:${r2 * 2}px"></i><i class="dt-pin"></i>
-      ${showHome ? Z`<span class="dt-home" style="${pos(hm)}"><ha-icon icon="mdi:home"></ha-icon></span>` : J}
+      ${showHome ? Z`<span class="dt-home" style="${pos(hm2)}"><ha-icon icon="mdi:home"></ha-icon></span>` : J}
       <small class="dt-osm">Esri, OpenStreetMap</small>
     </div></meridian-location-map>`;
 }
@@ -6370,7 +6384,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.51.0";
+var VERSION = "0.51.1";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
@@ -8442,7 +8456,7 @@ var OverlookShow = class extends dt {
     const e2 = this._st(s2.entity);
     if (!e2) return J;
     const a2 = e2.attributes;
-    const hm = (h2) => {
+    const hm2 = (h2) => {
       const m2 = Math.round(h2 * 60);
       return m2 < 60 ? `${m2}m` : `${Math.floor(m2 / 60)}h${m2 % 60 ? ` ${m2 % 60}m` : ""}`;
     };
@@ -8476,20 +8490,20 @@ var OverlookShow = class extends dt {
       this._gmX = null;
     }}>
           ${a2.image ? Z`<img class="gm-art" src=${a2.image} alt="" draggable="false">` : J}
-          <div class="gm-total"><b>${hm(played)}</b>
+          <div class="gm-total"><b>${hm2(played)}</b>
             <span>${many ? `${pt.name}${pt.from ? ` \xB7 from ${pt.from.toLocaleDateString(void 0, { day: "numeric", month: "short" })}` : ""}` : "played in total"}</span>
-            <small>${many ? `${hm(total)} in total \xB7 ` : ""}${pt.cur ? live2.playing ? "Playing now" : `Last played ${lastTxt}` : "Finished"}</small></div>
+            <small>${many ? `${hm2(total)} in total \xB7 ` : ""}${pt.cur ? live2.playing ? "Playing now" : `Last played ${lastTxt}` : "Finished"}</small></div>
         </div>
         ${many ? Z`<div class="gm-dots">${pts.map((p2, i2) => Z`<button aria-label=${p2.name} style="--gm:${p2.color}"
             class=${p2 === pt ? "on" : ""} @click=${() => this._gmShow(s2, i2)}></button>`)}</div>` : J}
         <div class="gm-stats">
-          <div><small>This week</small><b>${hm(week)}</b><span>of ${hm(played)}</span></div>
+          <div><small>This week</small><b>${hm2(week)}</b><span>of ${hm2(played)}</span></div>
           ${tr ? Z`<div><small>Trophies</small><b>${got}<i> of ${all}</i></b><span>${tr.progress ?? 0}% complete</span></div>` : J}
         </div>
         ${days.length ? Z`
           <div class="pop-sub">Last 7 days</div>
           <div class="gm-bars">${days.map((x3) => Z`
-            <div class="gm-day"><em>${x3.h ? hm(x3.h) : ""}</em><span><i style="height:${x3.h / max * 100}%"></i></span>
+            <div class="gm-day"><em>${x3.h ? hm2(x3.h) : ""}</em><span><i style="height:${x3.h / max * 100}%"></i></span>
               <small>${x3.d.toLocaleDateString(void 0, { weekday: "narrow" })}</small></div>`)}</div>` : J}
         ${tr ? Z`
           <div class="pop-sub">Trophies</div>

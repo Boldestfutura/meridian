@@ -1,16 +1,11 @@
 {
  "id": "ks_bedroom_morning_widgets",
  "alias": "Bedroom Echo screensaver through the day",
- "description": "Kiosk Satellite's screensaver schedule (set in KS) is dashboard from 6:30 and its own clock from 21:00. KS has one dashboard address, so this switches it: the hidden Echo Weather dashboard (/echo-weather/weather, morning forecast with the animated sky) 6:30-8:00, then the photo screen (/echo-clock/clock: Family album, big clock, date and next event, weather pill) until 9pm. KS widgets draw over every screensaver mode, so they're off 6:30-21:00 and on for the night clock. Inspection mode sends the Echo to /echo-clock/inspection itself and this stays out of its way.",
+ "description": "Kiosk Satellite's screensaver schedule (set in KS) is dashboard from 6:30 and its own clock from 21:00. KS has one dashboard address, so this switches it: the photo screen (/echo-clock/clock: Family album, big clock, date and next event, weather pill) from 6:30 until 9pm. The full-screen morning forecast (/echo-weather/weather) was dropped from the Echo on 2026-12-12 at Cameron's ask; the kitchen display keeps it. KS widgets draw over every screensaver mode, so they're off 6:30-21:00 and on for the night clock. Inspection mode sends the Echo to /echo-clock/inspection itself and this stays out of its way.",
  "triggers": [
   {
    "trigger": "time",
    "at": "06:30:00",
-   "id": "weather"
-  },
-  {
-   "trigger": "time",
-   "at": "08:00:00",
    "id": "clock"
   },
   {
@@ -29,57 +24,6 @@
  "actions": [
   {
    "choose": [
-    {
-     "conditions": [
-      {
-       "condition": "trigger",
-       "id": "weather"
-      }
-     ],
-     "sequence": [
-      {
-       "action": "switch.turn_off",
-       "target": {
-        "entity_id": "switch.bedroom_echo_screensaver_widgets"
-       }
-      },
-      {
-       "action": "rest_command.ks_bedroom_settings",
-       "continue_on_error": true,
-       "data": {
-        "settings": {
-         "screensaver.dashboard_view": "/echo-weather/weather"
-        }
-       }
-      },
-      {
-       "if": [
-        {
-         "condition": "state",
-         "entity_id": "switch.bedroom_echo_screensaver_active",
-         "state": "on"
-        }
-       ],
-       "then": [
-        {
-         "action": "switch.turn_off",
-         "target": {
-          "entity_id": "switch.bedroom_echo_screensaver_active"
-         }
-        },
-        {
-         "delay": "00:00:03"
-        },
-        {
-         "action": "switch.turn_on",
-         "target": {
-          "entity_id": "switch.bedroom_echo_screensaver_active"
-         }
-        }
-       ]
-      }
-     ]
-    },
     {
      "conditions": [
       {

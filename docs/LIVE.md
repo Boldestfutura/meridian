@@ -135,9 +135,9 @@ backups in `~/.config/ha/*.deleted-2026-11-11.json`.
     `master-bedroom-echo-show/controls`.
   - Idle is KS's screensaver. KS's schedule is Home Assistant Dashboard mode from 6:30 and its
     own clock from 9pm (red under 5 lx). KS has one dashboard address, so
-    `ks_bedroom_morning_widgets` ("Bedroom Echo screensaver through the day") switches it: the
-    hidden `echo-weather/weather` (same card as `kitchen-weather`, laid out for 960x480) 6:30-8am,
-    then the hidden **`echo-clock/clock`** photo screen until 9pm (card option `photo_screen`:
+    `ks_bedroom_morning_widgets` ("Bedroom Echo screensaver through the day") sets it to the
+    hidden **`echo-clock/clock`** photo screen from 6:30 until 9pm (the full-screen morning forecast,
+    `echo-weather/weather`, was dropped from the Echo on 2026-12-12; the dashboard is still there) (card option `photo_screen`:
     the Family album from `camera.album_slideshow_family_bedroom` cross-fading, a big centred
     12-hour clock, "Tue 1 Dec 2026 – <today's next event> 7pm" from `calendar.p_c`, a weather
     pill from the BoM sensors). KS widgets are off 6:30-9pm (they draw over the dashboard) and on

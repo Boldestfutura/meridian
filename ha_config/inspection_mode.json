@@ -390,7 +390,7 @@
        "action": "rest_command.ks_bedroom_settings",
        "continue_on_error": true,
        "data": {
-        "settings": "{{ {'screensaver.immich_album': family_album | to_json, 'screensaver.immich_metadata': true, 'screensaver.schedule_enabled': true, 'screensaver.mode': 'clock', 'screensaver.dashboard_view': ('/echo-weather/weather' if (now().strftime('%H:%M') >= '06:30' and now().strftime('%H:%M') < '08:00') else '/echo-clock/clock')} }}"
+        "settings": "{{ {'screensaver.immich_album': family_album | to_json, 'screensaver.immich_metadata': true, 'screensaver.schedule_enabled': true, 'screensaver.mode': 'clock', 'screensaver.dashboard_view': '/echo-clock/clock'} }}"
        }
       },
       {
