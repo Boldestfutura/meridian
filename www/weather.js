@@ -6,10 +6,12 @@
 //   wx-hours     the next 8 hours: time, icon, temperature
 //   wx-week      the coming days: icon, chance of rain, low and high
 //   wx-details   wind, UV, humidity, sunset
-// Data: the BoM integration (bremor/bureau_of_meteorology). Class names are wp-*: the Kitchen
+// Data: the BoM integration (bremor/bureau_of_meteorology); while it's unavailable, Open-Meteo for
+// home stands in under the same entity ids (www/wx-openmeteo.js). Class names are wp-*: the Kitchen
 // Show's own weather already uses wx-*.
 import { html, css, nothing } from "./lit-all.min.js";
 import { skyIsDark } from "./sky.js";
+import { openMeteo, bomDown } from "./wx-openmeteo.js";
 
 export const WX = {
   weather: "weather.outdoor_south_melbourne",
@@ -19,6 +21,27 @@ export const WX = {
   warnings: "sensor.bom_south_melbourne_warnings",
   rain: "sensor.rain_next_hour",
 };
+
+// While the BoM integration is down, one Open-Meteo fetch for home, shared by every card, every 15
+// minutes. wxState(c) is the state lookup the views use: Open-Meteo's stand-in for the BoM ids it
+// covers, HA's own states for everything else (sun.sun, Pirate Weather, warnings).
+const HOME_OM = { at: 0, busy: false, data: null };
+function omHome(c) {
+  const h = c.hass;
+  if (!h || !bomDown(h, WX.weather)) return null;
+  if (!HOME_OM.busy && Date.now() - HOME_OM.at > 15 * 60e3) {
+    HOME_OM.busy = true;
+    const z = (h.states["zone.home"] || {}).attributes || h.config;
+    openMeteo(z.latitude, z.longitude, WX)
+      .then((d) => { HOME_OM.data = d; HOME_OM.at = Date.now(); if (c.requestUpdate) c.requestUpdate(); })
+      .catch(() => { HOME_OM.at = Date.now() - 13 * 60e3; })      // try again in two minutes
+      .finally(() => { HOME_OM.busy = false; });
+  }
+  return HOME_OM.data;
+}
+const wxState = (c) => { const om = omHome(c); return (id) => (om && om.states[id]) || (c.hass && c.hass.states[id]); };
+// the forecast lists: BoM's subscriptions while it works, Open-Meteo's while it doesn't
+const wxLists = (c, feed) => { const om = omHome(c); return om ? { daily: om.daily, hourly: om.hourly } : { daily: feed.daily, hourly: feed.hourly }; };
 
 export const weatherPopup = () => ({ title: "Weather", icon: "mdi:weather-partly-cloudy", weather: true,
   sections: ["now", "warnings", "rain", "hours", "week", "details"].map((k) => ({ type: `wx-${k}` })) });
@@ -119,10 +142,10 @@ export function wxMorning(c, opt) {
   if ((!o.always && (!a || a.state !== "on")) || c._night()) return nothing;
   const feed = c.__wxFeed || (c.__wxFeed = new WeatherFeed(c));
   feed.touch(c.hass);
-  const st = (id) => c.hass.states[id];
+  const st = wxState(c), lists = wxLists(c, feed);
   const obs = (k) => { const e = st(`sensor.${WX.observations}_${k}`); return e ? num(e.state) : null; };
   const fc = (k) => { const e = st(`sensor.${WX.forecast}_${k}_0`); return e && !["unknown", "unavailable"].includes(e.state) ? e.state : null; };
-  const today = (feed.daily || [])[0];
+  const today = (lists.daily || [])[0];
   const hi = num(fc("temp_max")) ?? (today && today.temperature);
   const lo = num(fc("temp_min")) ?? obs("min_temp") ?? (today && today.templow);
   const cond = COND_OF[fc("icon_descriptor")] || (today && today.condition) || ((st(WX.weather) || {}).state) || "cloudy";
@@ -131,7 +154,7 @@ export function wxMorning(c, opt) {
   const uv = fc("uv_max_index"), uvS = fc("uv_start_time"), uvE = fc("uv_end_time");
   const dir = (st(`sensor.${WX.observations}_wind_direction`) || {}).state || "", gust = obs("gust_speed_kilometre");
   const now = new Date();
-  const slots = (feed.hourly || []).filter((f) => { const d = new Date(f.datetime); return d > now && d.getDate() === now.getDate() && [9, 12, 15, 18, 21].includes(d.getHours()); }).slice(0, 5);
+  const slots = (lists.hourly || []).filter((f) => { const d = new Date(f.datetime); return d > now && d.getDate() === now.getDate() && [9, 12, 15, 18, 21].includes(d.getHours()); }).slice(0, 5);
   // `sky: true`: an animated sky behind it (www/sky.js), picked from today's BoM forecast, with
   // Melbourne's extremes on top: frost (BoM says so, or 2° or colder now), a cold morning (5° or
   // colder now), a heatwave (a high of 35° or more), smoke haze (BoM's hazy or dusty)
@@ -170,7 +193,7 @@ export function wxMorning(c, opt) {
 // Today in one line, for the Echo's photo screen: the temperature now, the day's high and low, the
 // chance of rain and an icon. Same BoM sensors as the morning forecast, without its subscriptions.
 export function wxBrief(c) {
-  const st = (id) => c.hass && c.hass.states[id];
+  const st = wxState(c);
   const obs = (k) => { const e = st(`sensor.${WX.observations}_${k}`); return e ? num(e.state) : null; };
   const fc = (k) => { const e = st(`sensor.${WX.forecast}_${k}_0`); return e && !["unknown", "unavailable"].includes(e.state) ? e.state : null; };
   const w = st(WX.weather);
@@ -200,7 +223,7 @@ function skyMode(desc, cond, nowT, hi) {
 export function wxSection(c, s) {
   const feed = c.__wxFeed || (c.__wxFeed = new WeatherFeed(c));
   feed.touch(c.hass);
-  const st = (id) => c.hass && c.hass.states[id];
+  const st = wxState(c), lists = wxLists(c, feed);
   const obs = (k) => { const e = st(`sensor.${WX.observations}_${k}`); return e ? num(e.state) : null; };
   const fc = (k) => { const e = st(`sensor.${WX.forecast}_${k}_0`); return e && !["unknown", "unavailable"].includes(e.state) ? e.state : null; };
   const sunT = (k) => { const x = fc(`astronomical_${k}_time`); return x ? new Date(x) : null; };
@@ -210,7 +233,7 @@ export function wxSection(c, s) {
     const m = d.getHours() * 60 + d.getMinutes();
     return m < rise.getHours() * 60 + rise.getMinutes() || m > set.getHours() * 60 + set.getMinutes();
   };
-  const today = (feed.daily || [])[0];
+  const today = (lists.daily || [])[0];
   // the forecast's low for today is often tonight's, so fold in what's been observed
   const todayLo = Math.min(...[today && (today.templow ?? today.temperature), obs("min_temp")].filter((x) => x != null));
   const todayHi = Math.max(...[today && today.temperature, obs("max_temp")].filter((x) => x != null));
@@ -239,7 +262,7 @@ export function wxSection(c, s) {
         <span class="muted">Next hour, up to ${Math.round(Math.max(...pts.map((p) => p.precipProbability)) * 100)}% chance</span></span></div>`;
     }
     case "wx-hours": {
-      const now = Date.now(), list = (feed.hourly || []).filter((f) => Date.parse(f.datetime) > now - 3600e3).slice(0, 8);
+      const now = Date.now(), list = (lists.hourly || []).filter((f) => Date.parse(f.datetime) > now - 3600e3).slice(0, 8);
       if (!list.length) return nothing;
       return html`<div class="wp-hours">${list.map((f, i) => {
         const d = new Date(f.datetime), p = f.precipitation_probability || 0;
@@ -248,7 +271,7 @@ export function wxSection(c, s) {
       })}</div>`;
     }
     case "wx-week": {
-      const list = (feed.daily || []).slice(0, 7);
+      const list = (lists.daily || []).slice(0, 7);
       if (!list.length) return nothing;
       return html`<div class="wp-week">${list.map((f, i) => {
         const p = f.precipitation_probability || 0;
@@ -276,10 +299,10 @@ export function wxSection(c, s) {
 
 // the phone's weather pill: always shown, the warning's name while one is out (sheep graziers aside)
 export function wxPill(c, x) {
-  const w = c.hass && c.hass.states[x.entity || WX.weather];
+  const st = wxState(c), w = c.hass && st(x.entity || WX.weather);
   if (!w) return nothing;
-  const o = c.hass.states[`sensor.${WX.observations}_temp`], t = o && isFinite(parseFloat(o.state)) ? parseFloat(o.state) : w.attributes.temperature;
-  const warns = ((c.hass.states[WX.warnings] || { attributes: {} }).attributes.warnings || []).filter((v) => v.type !== "sheep_graziers_warning");
+  const o = st(`sensor.${WX.observations}_temp`), t = o && isFinite(parseFloat(o.state)) ? parseFloat(o.state) : w.attributes.temperature;
+  const warns = ((st(WX.warnings) || { attributes: {} }).attributes.warnings || []).filter((v) => v.type !== "sheep_graziers_warning");
   const ic = { "sunny": "mdi:weather-sunny", "clear-night": "mdi:weather-night", "partlycloudy": "mdi:weather-partly-cloudy",
     "rainy": "mdi:weather-rainy", "pouring": "mdi:weather-pouring", "lightning": "mdi:weather-lightning", "lightning-rainy": "mdi:weather-lightning-rainy",
     "fog": "mdi:weather-fog", "windy": "mdi:weather-windy" }[w.state] || "mdi:weather-cloudy";

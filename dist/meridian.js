@@ -4407,6 +4407,110 @@ var MeridianSky = class extends HTMLElement {
 };
 if (!customElements.get("meridian-sky")) customElements.define("meridian-sky", MeridianSky);
 
+// www/wx-openmeteo.js
+var WMO = (c2) => c2 === 0 ? "sunny" : c2 <= 2 ? "partlycloudy" : c2 === 3 ? "cloudy" : c2 <= 48 ? "fog" : [65, 82].includes(c2) ? "pouring" : [66, 67].includes(c2) ? "snowy-rainy" : c2 >= 71 && c2 <= 77 || c2 === 85 || c2 === 86 ? "snowy" : c2 >= 95 ? "lightning-rainy" : c2 >= 51 ? "rainy" : "cloudy";
+var DESC = {
+  sunny: "sunny",
+  partlycloudy: "partly_cloudy",
+  cloudy: "cloudy",
+  fog: "fog",
+  rainy: "shower",
+  pouring: "rain",
+  "lightning-rainy": "storm",
+  snowy: "snow",
+  "snowy-rainy": "snow"
+};
+var SHORT = {
+  sunny: "Sunny",
+  partlycloudy: "Partly cloudy",
+  cloudy: "Cloudy",
+  fog: "Fog",
+  rainy: "Showers",
+  pouring: "Rain",
+  "lightning-rainy": "Storms",
+  snowy: "Snow",
+  "snowy-rainy": "Sleet"
+};
+var uvWord = (u2) => u2 == null ? "" : u2 < 3 ? "Low" : u2 < 6 ? "Moderate" : u2 < 8 ? "High" : u2 < 11 ? "Very High" : "Extreme";
+var POINTS16 = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
+async function openMeteo(lat, lon, cfg) {
+  const q2 = new URLSearchParams({
+    latitude: (+lat).toFixed(3),
+    longitude: (+lon).toFixed(3),
+    timezone: "auto",
+    forecast_days: 8,
+    wind_speed_unit: "kmh",
+    current: "temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure,precipitation",
+    hourly: "temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,uv_index",
+    daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max"
+  });
+  const res = await fetch("https://api.open-meteo.com/v1/forecast?" + q2);
+  if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
+  const r2 = await res.json();
+  const c2 = r2.current, H2 = r2.hourly, D2 = r2.daily;
+  const off = (r2.utc_offset_seconds || 0) * 1e3;
+  const iso = (t3) => new Date(Date.parse(t3 + "Z") - off).toISOString();
+  const st2 = (state, attributes = {}) => ({ state: state == null ? "unknown" : String(state), attributes });
+  const obs = (k2, v2) => [`sensor.${cfg.observations}_${k2}`, st2(v2)];
+  const fc = (k2, v2) => [`sensor.${cfg.forecast}_${k2}_0`, st2(v2)];
+  const dry = (cond, p2) => ["rainy", "pouring"].includes(cond) && p2 != null && p2 < 20 ? "cloudy" : cond;
+  const cond0 = dry(WMO(D2.weather_code[0]), D2.precipitation_probability_max[0]), uv = D2.uv_index_max[0];
+  const today = D2.time[0], uvHours = H2.time.map((t3, i2) => [t3, H2.uv_index[i2]]).filter(([t3, u2]) => t3.startsWith(today) && u2 >= 3);
+  const uvS = uvHours.length ? iso(uvHours[0][0]) : null;
+  const uvE = uvHours.length ? new Date(Date.parse(iso(uvHours[uvHours.length - 1][0])) + 36e5).toISOString() : null;
+  const mm = D2.precipitation_sum[0];
+  const states = Object.fromEntries([
+    [cfg.weather, st2(WMO(c2.weather_code), { temperature: c2.temperature_2m })],
+    cfg.hourly ? [cfg.hourly, st2(WMO(c2.weather_code), { temperature: c2.temperature_2m })] : null,
+    cfg.detail ? [cfg.detail, st2("", { pressure: c2.surface_pressure })] : null,
+    obs("temp", c2.temperature_2m),
+    obs("temp_feels_like", c2.apparent_temperature),
+    obs("humidity", c2.relative_humidity_2m),
+    obs("dew_point", c2.dew_point_2m),
+    obs("wind_speed_kilometre", c2.wind_speed_10m),
+    obs("gust_speed_kilometre", c2.wind_gusts_10m),
+    [`sensor.${cfg.observations}_wind_direction`, st2(POINTS16[Math.round(c2.wind_direction_10m / 22.5) % 16])],
+    fc("astronomical_sunrise_time", iso(D2.sunrise[0])),
+    fc("astronomical_sunset_time", iso(D2.sunset[0])),
+    fc("temp_max", D2.temperature_2m_max[0]),
+    fc("temp_min", D2.temperature_2m_min[0]),
+    fc("icon_descriptor", DESC[cond0] || "cloudy"),
+    fc("short_text", SHORT[cond0] || "Cloudy"),
+    fc("uv_max_index", uv == null ? null : Math.round(uv)),
+    fc("uv_category", uvWord(uv)),
+    fc("uv_start_time", uvS),
+    fc("uv_end_time", uvE),
+    fc("rain_chance", D2.precipitation_probability_max[0]),
+    fc("rain_amount_range", mm == null ? null : mm < 0.5 ? "0" : String(Math.round(mm))),
+    obs("rain_since_9am", mm)
+  ].filter(Boolean));
+  return {
+    states,
+    hourly: H2.time.map((t3, i2) => ({
+      datetime: iso(t3),
+      condition: WMO(H2.weather_code[i2]),
+      temperature: H2.temperature_2m[i2],
+      precipitation_probability: H2.precipitation_probability[i2],
+      precipitation: H2.precipitation[i2],
+      wind_speed: H2.wind_speed_10m[i2],
+      wind_gust_speed: H2.wind_gusts_10m[i2],
+      wind_bearing: H2.wind_direction_10m[i2]
+    })),
+    daily: D2.time.map((t3, i2) => ({
+      datetime: iso(t3 + "T00:00"),
+      condition: WMO(D2.weather_code[i2]),
+      temperature: D2.temperature_2m_max[i2],
+      templow: D2.temperature_2m_min[i2],
+      precipitation_probability: D2.precipitation_probability_max[i2],
+      precipitation: D2.precipitation_sum[i2]
+    }))
+  };
+}
+var bomDown = (hass, entity) => {
+  const w2 = hass && hass.states[entity];
+  return !w2 || w2.state === "unavailable";
+};
+
 // www/weather.js
 var WX = {
   weather: "weather.outdoor_south_melbourne",
@@ -4417,6 +4521,33 @@ var WX = {
   // sensor.<observations>_<kind>
   warnings: "sensor.bom_south_melbourne_warnings",
   rain: "sensor.rain_next_hour"
+};
+var HOME_OM = { at: 0, busy: false, data: null };
+function omHome(c2) {
+  const h2 = c2.hass;
+  if (!h2 || !bomDown(h2, WX.weather)) return null;
+  if (!HOME_OM.busy && Date.now() - HOME_OM.at > 15 * 6e4) {
+    HOME_OM.busy = true;
+    const z2 = (h2.states["zone.home"] || {}).attributes || h2.config;
+    openMeteo(z2.latitude, z2.longitude, WX).then((d2) => {
+      HOME_OM.data = d2;
+      HOME_OM.at = Date.now();
+      if (c2.requestUpdate) c2.requestUpdate();
+    }).catch(() => {
+      HOME_OM.at = Date.now() - 13 * 6e4;
+    }).finally(() => {
+      HOME_OM.busy = false;
+    });
+  }
+  return HOME_OM.data;
+}
+var wxState = (c2) => {
+  const om = omHome(c2);
+  return (id) => om && om.states[id] || c2.hass && c2.hass.states[id];
+};
+var wxLists = (c2, feed) => {
+  const om = omHome(c2);
+  return om ? { daily: om.daily, hourly: om.hourly } : { daily: feed.daily, hourly: feed.hourly };
 };
 var weatherPopup = () => ({
   title: "Weather",
@@ -4553,7 +4684,7 @@ function wxMorning(c2, opt) {
   if (!o2.always && (!a2 || a2.state !== "on") || c2._night()) return J;
   const feed = c2.__wxFeed || (c2.__wxFeed = new WeatherFeed(c2));
   feed.touch(c2.hass);
-  const st2 = (id) => c2.hass.states[id];
+  const st2 = wxState(c2), lists = wxLists(c2, feed);
   const obs = (k2) => {
     const e2 = st2(`sensor.${WX.observations}_${k2}`);
     return e2 ? num2(e2.state) : null;
@@ -4562,7 +4693,7 @@ function wxMorning(c2, opt) {
     const e2 = st2(`sensor.${WX.forecast}_${k2}_0`);
     return e2 && !["unknown", "unavailable"].includes(e2.state) ? e2.state : null;
   };
-  const today = (feed.daily || [])[0];
+  const today = (lists.daily || [])[0];
   const hi = num2(fc("temp_max")) ?? (today && today.temperature);
   const lo = num2(fc("temp_min")) ?? obs("min_temp") ?? (today && today.templow);
   const cond = COND_OF[fc("icon_descriptor")] || today && today.condition || (st2(WX.weather) || {}).state || "cloudy";
@@ -4571,7 +4702,7 @@ function wxMorning(c2, opt) {
   const uv = fc("uv_max_index"), uvS = fc("uv_start_time"), uvE = fc("uv_end_time");
   const dir = (st2(`sensor.${WX.observations}_wind_direction`) || {}).state || "", gust = obs("gust_speed_kilometre");
   const now = /* @__PURE__ */ new Date();
-  const slots = (feed.hourly || []).filter((f2) => {
+  const slots = (lists.hourly || []).filter((f2) => {
     const d2 = new Date(f2.datetime);
     return d2 > now && d2.getDate() === now.getDate() && [9, 12, 15, 18, 21].includes(d2.getHours());
   }).slice(0, 5);
@@ -4611,7 +4742,7 @@ function wxMorning(c2, opt) {
     </div>`;
 }
 function wxBrief(c2) {
-  const st2 = (id) => c2.hass && c2.hass.states[id];
+  const st2 = wxState(c2);
   const obs = (k2) => {
     const e2 = st2(`sensor.${WX.observations}_${k2}`);
     return e2 ? num2(e2.state) : null;
@@ -4681,7 +4812,7 @@ function skyMode(desc, cond, nowT, hi) {
 function wxSection(c2, s2) {
   const feed = c2.__wxFeed || (c2.__wxFeed = new WeatherFeed(c2));
   feed.touch(c2.hass);
-  const st2 = (id) => c2.hass && c2.hass.states[id];
+  const st2 = wxState(c2), lists = wxLists(c2, feed);
   const obs = (k2) => {
     const e2 = st2(`sensor.${WX.observations}_${k2}`);
     return e2 ? num2(e2.state) : null;
@@ -4700,7 +4831,7 @@ function wxSection(c2, s2) {
     const m2 = d2.getHours() * 60 + d2.getMinutes();
     return m2 < rise.getHours() * 60 + rise.getMinutes() || m2 > set.getHours() * 60 + set.getMinutes();
   };
-  const today = (feed.daily || [])[0];
+  const today = (lists.daily || [])[0];
   const todayLo = Math.min(...[today && (today.templow ?? today.temperature), obs("min_temp")].filter((x3) => x3 != null));
   const todayHi = Math.max(...[today && today.temperature, obs("max_temp")].filter((x3) => x3 != null));
   switch (s2.type) {
@@ -4727,7 +4858,7 @@ function wxSection(c2, s2) {
         <span class="muted">Next hour, up to ${Math.round(Math.max(...pts.map((p2) => p2.precipProbability)) * 100)}% chance</span></span></div>`;
     }
     case "wx-hours": {
-      const now = Date.now(), list = (feed.hourly || []).filter((f2) => Date.parse(f2.datetime) > now - 36e5).slice(0, 8);
+      const now = Date.now(), list = (lists.hourly || []).filter((f2) => Date.parse(f2.datetime) > now - 36e5).slice(0, 8);
       if (!list.length) return J;
       return Z`<div class="wp-hours">${list.map((f2, i2) => {
         const d2 = new Date(f2.datetime), p2 = f2.precipitation_probability || 0;
@@ -4736,7 +4867,7 @@ function wxSection(c2, s2) {
       })}</div>`;
     }
     case "wx-week": {
-      const list = (feed.daily || []).slice(0, 7);
+      const list = (lists.daily || []).slice(0, 7);
       if (!list.length) return J;
       return Z`<div class="wp-week">${list.map((f2, i2) => {
         const p2 = f2.precipitation_probability || 0;
@@ -4766,10 +4897,10 @@ function wxSection(c2, s2) {
   return J;
 }
 function wxPill(c2, x3) {
-  const w2 = c2.hass && c2.hass.states[x3.entity || WX.weather];
+  const st2 = wxState(c2), w2 = c2.hass && st2(x3.entity || WX.weather);
   if (!w2) return J;
-  const o2 = c2.hass.states[`sensor.${WX.observations}_temp`], t3 = o2 && isFinite(parseFloat(o2.state)) ? parseFloat(o2.state) : w2.attributes.temperature;
-  const warns = ((c2.hass.states[WX.warnings] || { attributes: {} }).attributes.warnings || []).filter((v2) => v2.type !== "sheep_graziers_warning");
+  const o2 = st2(`sensor.${WX.observations}_temp`), t3 = o2 && isFinite(parseFloat(o2.state)) ? parseFloat(o2.state) : w2.attributes.temperature;
+  const warns = ((st2(WX.warnings) || { attributes: {} }).attributes.warnings || []).filter((v2) => v2.type !== "sheep_graziers_warning");
   const ic = {
     "sunny": "mdi:weather-sunny",
     "clear-night": "mdi:weather-night",
@@ -5596,12 +5727,10 @@ var DEFAULTS = {
   longitude: 144.953
 };
 var AWAY_KM = 50;
-var WMO = (c2) => c2 === 0 ? "sunny" : c2 <= 2 ? "partlycloudy" : c2 === 3 ? "cloudy" : c2 <= 48 ? "fog" : [65, 82].includes(c2) ? "pouring" : [66, 67].includes(c2) ? "snowy-rainy" : c2 >= 71 && c2 <= 77 || c2 === 85 || c2 === 86 ? "snowy" : c2 >= 95 ? "lightning-rainy" : c2 >= 51 ? "rainy" : "cloudy";
 var kmBetween = (a2, b2, c2, d2) => {
   const r2 = Math.PI / 180, x3 = Math.sin((c2 - a2) * r2 / 2) ** 2 + Math.cos(a2 * r2) * Math.cos(c2 * r2) * Math.sin((d2 - b2) * r2 / 2) ** 2;
   return 12742 * Math.asin(Math.sqrt(x3));
 };
-var uvWord = (u2) => u2 == null ? "" : u2 < 3 ? "Low" : u2 < 6 ? "Moderate" : u2 < 8 ? "High" : u2 < 11 ? "Very High" : "Extreme";
 var LABEL2 = {
   "sunny": "Sunny",
   "clear-night": "Clear",
@@ -5712,6 +5841,15 @@ var MeridianWeather = class extends dt {
     const home = h2.states["zone.home"], a2 = me && me.attributes, z2 = home && home.attributes;
     const far = a2 && z2 && a2.latitude != null && z2.latitude != null && kmBetween(a2.latitude, a2.longitude, z2.latitude, z2.longitude) > AWAY_KM;
     if (!far) {
+      if (bomDown(h2, this._config.weather)) {
+        const last2 = this._awayAt;
+        if (last2 && last2.home && Date.now() - last2.t < 15 * 6e4) return;
+        this._awayAt = { t: Date.now(), home: true };
+        this._openMeteo(this._config.latitude, this._config.longitude, this._config.name, true).catch(() => {
+          this._awayAt = null;
+        });
+        return;
+      }
       if (this._away) this._away = null;
       this._awayAt = null;
       return;
@@ -5726,65 +5864,9 @@ var MeridianWeather = class extends dt {
       this._awayAt = null;
     });
   }
-  async _openMeteo(lat, lon, name) {
-    const q2 = new URLSearchParams({
-      latitude: lat.toFixed(3),
-      longitude: lon.toFixed(3),
-      timezone: "auto",
-      forecast_days: 8,
-      wind_speed_unit: "kmh",
-      current: "temperature_2m,apparent_temperature,relative_humidity_2m,dew_point_2m,weather_code,wind_speed_10m,wind_gusts_10m,wind_direction_10m,surface_pressure,precipitation",
-      hourly: "temperature_2m,weather_code,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m",
-      daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max"
-    });
-    const r2 = await (await fetch("https://api.open-meteo.com/v1/forecast?" + q2)).json();
-    const c2 = r2.current, H2 = r2.hourly, D2 = r2.daily, cfg = this._config;
-    const POINTS16 = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"];
-    const st2 = (state, attributes = {}) => ({ state: state == null ? "unknown" : String(state), attributes });
-    const obs = (k2, v2) => [`sensor.${cfg.observations}_${k2}`, st2(v2)];
-    const fc = (k2, v2) => [`sensor.${cfg.forecast}_${k2}_0`, st2(v2)];
-    const uv = D2.uv_index_max[0];
-    const states = Object.fromEntries([
-      [cfg.weather, st2(WMO(c2.weather_code), { temperature: c2.temperature_2m })],
-      [cfg.detail, st2("", { pressure: c2.surface_pressure })],
-      obs("temp", c2.temperature_2m),
-      obs("temp_feels_like", c2.apparent_temperature),
-      obs("humidity", c2.relative_humidity_2m),
-      obs("dew_point", c2.dew_point_2m),
-      obs("wind_speed_kilometre", c2.wind_speed_10m),
-      obs("gust_speed_kilometre", c2.wind_gusts_10m),
-      [`sensor.${cfg.observations}_wind_direction`, st2(POINTS16[Math.round(c2.wind_direction_10m / 22.5) % 16])],
-      fc("astronomical_sunrise_time", D2.sunrise[0]),
-      fc("astronomical_sunset_time", D2.sunset[0]),
-      fc("uv_max_index", uv == null ? null : Math.round(uv)),
-      fc("uv_category", uvWord(uv)),
-      fc("rain_chance", D2.precipitation_probability_max[0]),
-      obs("rain_since_9am", D2.precipitation_sum[0])
-    ]);
-    this._away = {
-      name,
-      lat,
-      lon,
-      states,
-      hourly: H2.time.map((t3, i2) => ({
-        datetime: t3,
-        condition: WMO(H2.weather_code[i2]),
-        temperature: H2.temperature_2m[i2],
-        precipitation_probability: H2.precipitation_probability[i2],
-        precipitation: H2.precipitation[i2],
-        wind_speed: H2.wind_speed_10m[i2],
-        wind_gust_speed: H2.wind_gusts_10m[i2],
-        wind_bearing: H2.wind_direction_10m[i2]
-      })),
-      daily: D2.time.map((t3, i2) => ({
-        datetime: t3 + "T00:00",
-        condition: WMO(D2.weather_code[i2]),
-        temperature: D2.temperature_2m_max[i2],
-        templow: D2.temperature_2m_min[i2],
-        precipitation_probability: D2.precipitation_probability_max[i2],
-        precipitation: D2.precipitation_sum[i2]
-      }))
-    };
+  async _openMeteo(lat, lon, name, home = false) {
+    const r2 = await openMeteo(lat, lon, this._config);
+    this._away = { name, lat, lon, home, ...r2 };
   }
   get _daily() {
     return this._away ? this._away.daily : this._homeD;
@@ -5799,8 +5881,10 @@ var MeridianWeather = class extends dt {
     return this._away ? this._away.lon : this._config.longitude;
   }
   // away, only Open-Meteo's made-up states count: nothing of home's leaks in
+  // at home with BoM down, everything Open-Meteo doesn't cover (sun, Pirate Weather) is still home's
   _st(id) {
-    return this._away ? this._away.states[id] : this.hass && this.hass.states[id];
+    if (!this._away) return this.hass && this.hass.states[id];
+    return this._away.states[id] || (this._away.home && this.hass ? this.hass.states[id] : void 0);
   }
   _v(id) {
     const s2 = this._st(id);
@@ -5930,8 +6014,8 @@ var MeridianWeather = class extends dt {
     const lo = Math.min(...[today.templow, this._obs("min_temp")].filter((v2) => v2 != null));
     const short = this._fc("short_text"), feels = this._obs("temp_feels_like");
     return Z`<div class="card hero">
-      <div class="here"><ha-icon icon=${this._away ? "mdi:navigation-variant" : "mdi:home-outline"}></ha-icon>
-        ${this._away ? Z`${this._away.name}<span class="tag">My location</span>` : this._config.name}</div>
+      <div class="here"><ha-icon icon=${this._away && !this._away.home ? "mdi:navigation-variant" : "mdi:home-outline"}></ha-icon>
+        ${this._away && !this._away.home ? Z`${this._away.name}<span class="tag">My location</span>` : this._config.name}</div>
       <div class="hero-main">
         <div class="big" style="--t:${tempColour(temp ?? 18)}">${round2(temp)}<span>°</span></div>
         <img class="hero-ico" src=${this._icon(cond, night)} alt=""></div>
@@ -6126,7 +6210,7 @@ var MeridianWeather = class extends dt {
       ${this._days()}
       ${this._map()}
       ${this._tiles()}
-      <div class="foot">${this._away ? "Open-Meteo" : "Bureau of Meteorology \xB7 Pirate Weather \xB7 met.no"}</div>
+      <div class="foot">${this._away ? this._away.home ? "Open-Meteo \xB7 Pirate Weather (the Bureau is unavailable)" : "Open-Meteo" : "Bureau of Meteorology \xB7 Pirate Weather \xB7 met.no"}</div>
     </div>`;
   }
   static styles = o`
@@ -6286,7 +6370,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.50.3";
+var VERSION = "0.51.0";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {

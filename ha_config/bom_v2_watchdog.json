@@ -1,0 +1,44 @@
+{
+  "id": "bom_v2_watchdog",
+  "alias": "BoM v2 Watchdog",
+  "description": "Since 2026-12-09 the Bureau 403s the BoM integration's legacy API (bremor/bureau_of_meteorology #385), so Meridian's weather views fall back to Open-Meteo (www/wx-openmeteo.js). The fix is the integration's v2, which moves to BoM's new API but renames sensors and icon descriptors. This pushes to Cameron's iPhone once a stable v2 shows up on the marketplace's update entity (betas aren't shown there), so Claude can upgrade it and remap Meridian. Checked when the update entity changes and when HA starts. Delete once v2 is installed.",
+  "mode": "single",
+  "triggers": [
+    {
+      "trigger": "state",
+      "entity_id": "update.bureau_of_meteorology",
+      "attribute": "latest_version"
+    },
+    {
+      "trigger": "homeassistant",
+      "event": "start"
+    }
+  ],
+  "conditions": [
+    {
+      "condition": "template",
+      "value_template": "{{ (state_attr('update.bureau_of_meteorology', 'latest_version') or '') is match('v?[2-9][0-9.]*$') and not ((state_attr('update.bureau_of_meteorology', 'installed_version') or '') is match('v?[2-9]')) }}"
+    }
+  ],
+  "actions": [
+    {
+      "action": "notify.mobile_app_camerons_iphone",
+      "data": {
+        "title": "BoM weather v2 is out",
+        "message": "Bureau of Meteorology {{ state_attr('update.bureau_of_meteorology', 'latest_version') }} is released. Ask Claude to upgrade it and move the weather screens back to BoM.",
+        "data": {
+          "tag": "bom-v2-watchdog",
+          "url": "https://github.com/bremor/bureau_of_meteorology/releases"
+        }
+      }
+    },
+    {
+      "action": "persistent_notification.create",
+      "data": {
+        "notification_id": "bom_v2_watchdog",
+        "title": "BoM weather v2 is out",
+        "message": "Bureau of Meteorology {{ state_attr('update.bureau_of_meteorology', 'latest_version') }} is released. Meridian is on its Open-Meteo fallback until the integration is upgraded and the sensors remapped."
+      }
+    }
+  ]
+}
