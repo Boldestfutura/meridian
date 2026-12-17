@@ -142,7 +142,10 @@ export function wxAlert(c, opt) {
 export const MORNING = { alert: "input_boolean.morning_forecast" };
 const COND_OF = { sunny: "sunny", clear: "sunny", mostly_sunny: "partlycloudy", partly_cloudy: "partlycloudy", cloudy: "cloudy",
   hazy: "fog", haze: "fog", fog: "fog", light_rain: "rainy", rain: "pouring", shower: "rainy", light_shower: "rainy",
-  heavy_shower: "pouring", storm: "lightning-rainy", windy: "windy", dusty: "windy", frost: "snowy", snow: "snowy", cyclone: "exceptional" };
+  heavy_shower: "pouring", storm: "lightning-rainy", windy: "windy", dusty: "windy", frost: "snowy", snow: "snowy", cyclone: "exceptional",
+  // BoM integration v2 names (day/night partly cloudy, plurals, long forms)
+  "partly-cloudy-day": "partlycloudy", "partly-cloudy-night": "partlycloudy", storms: "lightning-rainy", showers: "rainy",
+  light_showers: "rainy", heavy_showers: "pouring", dust: "windy", wind: "windy", tropical_cyclone: "exceptional" };
 
 export function wxMorning(c, opt) {
   if (!opt || !c.hass) return nothing;
@@ -218,7 +221,9 @@ export function wxBrief(c) {
 
 const SKY_OF = { sunny: "sunny", clear: "sunny", mostly_sunny: "partly", partly_cloudy: "partly", cloudy: "cloudy",
   light_rain: "rain", rain: "rain", shower: "rain", light_shower: "rain", heavy_shower: "rain", storm: "storm", cyclone: "storm",
-  fog: "fog", windy: "windy", hazy: "smoke", haze: "smoke", dusty: "smoke", frost: "frost", snow: "frost" };
+  fog: "fog", windy: "windy", hazy: "smoke", haze: "smoke", dusty: "smoke", frost: "frost", snow: "frost",
+  "partly-cloudy-day": "partly", "partly-cloudy-night": "partly", storms: "storm", showers: "rain", light_showers: "rain",
+  heavy_showers: "rain", dust: "smoke", wind: "windy", tropical_cyclone: "storm" };
 const SKY_OF_COND = { sunny: "sunny", "clear-night": "sunny", partlycloudy: "partly", cloudy: "cloudy", rainy: "rain", pouring: "rain",
   lightning: "storm", "lightning-rainy": "storm", fog: "fog", windy: "windy", "windy-variant": "windy", snowy: "frost", hail: "storm" };
 function skyMode(desc, cond, nowT, hi) {

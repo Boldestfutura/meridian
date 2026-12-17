@@ -4683,7 +4683,17 @@ var COND_OF = {
   dusty: "windy",
   frost: "snowy",
   snow: "snowy",
-  cyclone: "exceptional"
+  cyclone: "exceptional",
+  // BoM integration v2 names (day/night partly cloudy, plurals, long forms)
+  "partly-cloudy-day": "partlycloudy",
+  "partly-cloudy-night": "partlycloudy",
+  storms: "lightning-rainy",
+  showers: "rainy",
+  light_showers: "rainy",
+  heavy_showers: "pouring",
+  dust: "windy",
+  wind: "windy",
+  tropical_cyclone: "exceptional"
 };
 function wxMorning(c2, opt) {
   if (!opt || !c2.hass) return J;
@@ -4794,7 +4804,16 @@ var SKY_OF = {
   haze: "smoke",
   dusty: "smoke",
   frost: "frost",
-  snow: "frost"
+  snow: "frost",
+  "partly-cloudy-day": "partly",
+  "partly-cloudy-night": "partly",
+  storms: "storm",
+  showers: "rain",
+  light_showers: "rain",
+  heavy_showers: "rain",
+  dust: "smoke",
+  wind: "windy",
+  tropical_cyclone: "storm"
 };
 var SKY_OF_COND = {
   sunny: "sunny",
@@ -6396,7 +6415,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.51.2";
+var VERSION = "0.51.3";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
