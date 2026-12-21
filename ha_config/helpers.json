@@ -190,34 +190,6 @@
    "has_time": true
   },
   {
-   "id": "pip_born",
-   "name": "Pip born",
-   "has_date": true,
-   "has_time": true,
-   "icon": "mdi:sprout"
-  },
-  {
-   "id": "pip_last_fed",
-   "name": "Pip last fed",
-   "has_date": true,
-   "has_time": true,
-   "icon": "mdi:food-apple"
-  },
-  {
-   "id": "pip_last_petted",
-   "name": "Pip last petted",
-   "has_date": true,
-   "has_time": true,
-   "icon": "mdi:hand-heart"
-  },
-  {
-   "id": "pip_last_talked_to",
-   "name": "Pip last talked to",
-   "has_date": true,
-   "has_time": true,
-   "icon": "mdi:account-voice"
-  },
-  {
    "id": "plant_1_watering_alert_last_sent",
    "name": "Plant 1 Watering Alert Last Sent",
    "has_date": true,

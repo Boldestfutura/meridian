@@ -161,7 +161,7 @@ python3 tools/live_sync.py pull     # copy HA-side edits into the repo, then che
 
 It covers the HA-edited dashboards (`dashboards/`), the Kitchen Show against `show.py`, every
 automation and script in `ha_config/` (scripts in `ha_config/scripts/`), the helpers
-(`helpers.json`), the template helpers (`template_helpers.json`, Pip's in `pip/templates.py`),
+(`helpers.json`), the template helpers (`template_helpers.json`),
 `configuration.yaml` (ids masked), the Meridian themes, `tools/ha/*.py` against
 `/config/scripts`, and the two card files (the `overlook-show.js` version and HACS's `meridian.js`).
 

@@ -150,8 +150,8 @@ backups in `~/.config/ha/*.deleted-2026-11-11.json`.
   - Brightness is KS's adaptive brightness on a lux log scale: 5% at 5 lx or less, ~60% by 7 lx,
     90% by 15 lx, full at 200 lx (curve points 0.1/0.6 and 0.3/0.9, set 2026-12-03 so dawn isn't dim); Android's
     own auto brightness is off and `automation.master_bedroom_echo_brightness` is turned off.
-  - `binary_sensor.bedroom_dark` now reads `sensor.bedroom_echo_ambient_light` (Pip and the
-    climate alert still use it). The dock lost `photos` and `night` (KS's now).
+  - `binary_sensor.bedroom_dark` now reads `sensor.bedroom_echo_ambient_light` (the
+    climate alert still uses it). The dock lost `photos` and `night` (KS's now).
   - Timers are KS's own (`ks` variable: bedroom); alarms ring through KS's repeating announce
     and still turn Sleep Sounds off first. During Sleep Sounds the wake word drops to
     Slightly sensitive (`bedroom_echo_night_wake_threshold.json`).

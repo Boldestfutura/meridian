@@ -8,10 +8,8 @@ What it compares:
   - the dashboards edited in HA's own editor, saved here as dashboards/<url_path>.json (pulled)
   - the Kitchen Show (ha-show), built by show.py: compared only. Change show.py / showphone.py
     and ship it with ./deploy.py show
-  - every automation and script in ha_config/ (*.json, scripts/, pip/), by id (pulled)
-  - the helpers (ha_config/helpers.json) and the UI template helpers other than Pip's
-    (ha_config/template_helpers.json) (pulled)
-  - Pip's template helpers against ha_config/pip/templates.py: compared only
+  - every automation and script in ha_config/ (*.json, scripts/), by id (pulled)
+  - the helpers (ha_config/helpers.json) and the UI template helpers (ha_config/template_helpers.json) (pulled)
   - configuration.yaml against ha_config/configuration.yaml, webhook and config entry ids masked (pulled)
   - the themes (themes/ vs /config/themes/meridian) and tools/ha/*.py vs /config/scripts: compared only
   - the card files: the /local/overlook-show.js resource's ?v= against show.VERSION, and HACS's
@@ -112,8 +110,6 @@ def run(pull):
 
     live_tm = {}
     for e in rest("GET", "/api/config/config_entries/entry?domain=template"):
-        if e["title"].startswith("Pip "):
-            continue
         flow = rest("POST", "/api/config/config_entries/options/flow", {"handler": e["entry_id"]})
         live_tm[e["title"]] = {f["name"]: (f.get("description") or {}).get("suggested_value") for f in flow.get("data_schema", [])
                                if (f.get("description") or {}).get("suggested_value") is not None}
@@ -136,8 +132,7 @@ def run(pull):
         if fetch("/config/scripts/" + os.path.basename(path)) != open(path, "rb").read():
             drift.append("tools/ha/%s differs from HA's /config/scripts (scp it over)" % os.path.basename(path))
 
-    for path in sorted(glob.glob(os.path.join(ROOT, "ha_config", "*.json")) + glob.glob(os.path.join(ROOT, "ha_config", "scripts", "*.json"))
-                       + glob.glob(os.path.join(ROOT, "ha_config", "pip", "*.json"))):
+    for path in sorted(glob.glob(os.path.join(ROOT, "ha_config", "*.json")) + glob.glob(os.path.join(ROOT, "ha_config", "scripts", "*.json"))):
         if os.path.basename(path) in ("helpers.json", "template_helpers.json"):
             continue
         mine = json.load(open(path))
@@ -154,19 +149,6 @@ def run(pull):
                 print("pulled   " + name)
             else:
                 drift.append("%s differs from HA" % name)
-
-    sys.path.insert(0, os.path.join(ROOT, "ha_config", "pip"))
-    import templates
-    entries = {e["title"]: e["entry_id"] for e in rest("GET", "/api/config/config_entries/entry?domain=template")}
-    for title, (state, unit) in templates.SENSORS.items():
-        if title not in entries:
-            drift.append("template helper %r is not in HA" % title)
-            continue
-        flow = rest("POST", "/api/config/config_entries/options/flow", {"handler": entries[title]})
-        seen = {f["name"]: (f.get("description") or {}).get("suggested_value") for f in flow.get("data_schema", [])}
-        rest("DELETE", "/api/config/config_entries/options/flow/" + flow["flow_id"])    # read only: abort it
-        if seen.get("state") != state or seen.get("unit_of_measurement") != unit:
-            drift.append("template helper %r differs from ha_config/pip/templates.py" % title)
 
     import show
     res = [r["url"] for r in ha_ws.call(ws, next(ids), type="lovelace/resources")["result"] if "overlook-show.js" in r["url"]]
