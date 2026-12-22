@@ -203,6 +203,30 @@ template:
         unit_of_measurement: "°C"
         state: "{{ fc['weather.forecast_home'].forecast[0].templow | default(this.state, true) }}"
 
+  # Jellyfin playback, pushed by Jellyfin's Webhook plugin (Sol posts to HA's tailnet IP,
+  # because the VM can't reach Sol's LAN address and Sol can't reach the VM's)
+  - triggers:
+      - trigger: webhook
+        webhook_id: "<webhook id>"
+        local_only: false  # Sol posts from its tailnet IP, which HA does not count as local
+        allowed_methods:
+          - POST
+    sensor:
+      - name: Jellyfin Now Playing
+        unique_id: jellyfin_now_playing
+        icon: mdi:play-box-multiple
+        state: >-
+          {% set t = trigger.json.NotificationType | default('') %}
+          {% if t == 'PlaybackStop' %}idle{% elif trigger.json.IsPaused | default(false) %}paused{% else %}playing{% endif %}
+        attributes:
+          title: "{{ trigger.json.Name | default('') }}"
+          series: "{{ trigger.json.SeriesName | default('') }}"
+          item_type: "{{ trigger.json.ItemType | default('') }}"
+          year: "{{ trigger.json.Year | default('') }}"
+          user: "{{ trigger.json.NotificationUsername | default('') }}"
+          device: "{{ trigger.json.DeviceName | default('') }}"
+          client: "{{ trigger.json.ClientName | default('') }}"
+
 # ha-show: heart a Norish recipe from the kitchen screen (overlook-ha tools/ha/norish_fav.py)
 shell_command:
   norish_favourite: "python3 /config/scripts/norish_fav.py {{ recipe }} {{ favourite }}"
