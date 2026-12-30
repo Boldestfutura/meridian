@@ -190,11 +190,25 @@
    "has_time": true
   },
   {
+   "id": "plant_1_dry_since",
+   "name": "Plant 1 Dry Since",
+   "has_date": true,
+   "has_time": true,
+   "icon": "mdi:water-alert"
+  },
+  {
    "id": "plant_1_watering_alert_last_sent",
    "name": "Plant 1 Watering Alert Last Sent",
    "has_date": true,
    "icon": "mdi:flower",
    "has_time": true
+  },
+  {
+   "id": "plant_2_dry_since",
+   "name": "Plant 2 Dry Since",
+   "has_date": true,
+   "has_time": true,
+   "icon": "mdi:water-alert"
   },
   {
    "id": "plant_2_watering_alert_last_sent",

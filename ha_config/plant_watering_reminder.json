@@ -1,0 +1,140 @@
+{
+ "id": "1798599600001",
+ "alias": "Plant Watering Reminder - 2 Days",
+ "description": "Notify both iPhones at 6 pm, every day until watered, once a plant has been under 5% for 2 days. Dry Since clears when the soil is back to 10%; 2000-01-01 means not dry.",
+ "triggers": [
+  {
+   "trigger": "state",
+   "entity_id": [
+    "sensor.soil_moisture_sensor_1_humidity",
+    "sensor.moisture_sensor_2_humidity"
+   ],
+   "to": null,
+   "id": "reading"
+  },
+  {
+   "trigger": "homeassistant",
+   "event": "start",
+   "id": "reading"
+  },
+  {
+   "trigger": "time",
+   "at": "18:00:00",
+   "id": "remind"
+  }
+ ],
+ "conditions": [],
+ "actions": [
+  {
+   "choose": [
+    {
+     "conditions": [
+      {
+       "condition": "template",
+       "value_template": "{{ states('sensor.soil_moisture_sensor_1_humidity') | float(100) < 5 and not (state_attr('input_datetime.plant_1_dry_since','timestamp') | float(0) > 978307200) }}"
+      }
+     ],
+     "sequence": [
+      {
+       "action": "input_datetime.set_datetime",
+       "target": {
+        "entity_id": "input_datetime.plant_1_dry_since"
+       },
+       "data": {
+        "timestamp": "{{ now().timestamp() }}"
+       }
+      }
+     ]
+    },
+    {
+     "conditions": [
+      {
+       "condition": "template",
+       "value_template": "{{ states('sensor.soil_moisture_sensor_1_humidity') | float(0) >= 10 and (state_attr('input_datetime.plant_1_dry_since','timestamp') | float(0) > 978307200) }}"
+      }
+     ],
+     "sequence": [
+      {
+       "action": "input_datetime.set_datetime",
+       "target": {
+        "entity_id": "input_datetime.plant_1_dry_since"
+       },
+       "data": {
+        "datetime": "2000-01-01 00:00:00"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "choose": [
+    {
+     "conditions": [
+      {
+       "condition": "template",
+       "value_template": "{{ states('sensor.moisture_sensor_2_humidity') | float(100) < 5 and not (state_attr('input_datetime.plant_2_dry_since','timestamp') | float(0) > 978307200) }}"
+      }
+     ],
+     "sequence": [
+      {
+       "action": "input_datetime.set_datetime",
+       "target": {
+        "entity_id": "input_datetime.plant_2_dry_since"
+       },
+       "data": {
+        "timestamp": "{{ now().timestamp() }}"
+       }
+      }
+     ]
+    },
+    {
+     "conditions": [
+      {
+       "condition": "template",
+       "value_template": "{{ states('sensor.moisture_sensor_2_humidity') | float(0) >= 10 and (state_attr('input_datetime.plant_2_dry_since','timestamp') | float(0) > 978307200) }}"
+      }
+     ],
+     "sequence": [
+      {
+       "action": "input_datetime.set_datetime",
+       "target": {
+        "entity_id": "input_datetime.plant_2_dry_since"
+       },
+       "data": {
+        "datetime": "2000-01-01 00:00:00"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "condition": "trigger",
+   "id": "remind"
+  },
+  {
+   "variables": {
+    "overdue": "{% set ns = namespace(x=[]) %}{% for name, since, sensor in [('Mini Fiddle Leaf Fig', 'input_datetime.plant_1_dry_since', 'sensor.soil_moisture_sensor_1_humidity'), ('Banana Leaf', 'input_datetime.plant_2_dry_since', 'sensor.moisture_sensor_2_humidity')] %}{% set t = state_attr(since, 'timestamp') | float(0) %}{% if t > 978307200 and now().timestamp() - t >= 172800 and states(sensor) | is_number %}{% set ns.x = ns.x + [name ~ ' (' ~ ((now().timestamp() - t) / 86400) | int ~ ' days)'] %}{% endif %}{% endfor %}{{ ns.x | join(' and ') }}"
+   }
+  },
+  {
+   "condition": "template",
+   "value_template": "{{ overdue != '' }}"
+  },
+  {
+   "action": "notify.send_message",
+   "target": {
+    "entity_id": [
+     "notify.iphone",
+     "notify.paget_s_iphone"
+    ]
+   },
+   "data": {
+    "title": "Please water the plants",
+    "message": "Still waiting for water: {{ overdue }}"
+   }
+  }
+ ],
+ "mode": "queued"
+}
