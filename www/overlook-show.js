@@ -17,7 +17,7 @@ import { weatherPopup, wxSection, wxPill, wxAlert, wxMorning, wxBrief, WX_CSS } 
 import { detailPopup, detailSection, DETAIL_CSS } from "./detail.js";
 import { MeridianWeather } from "./weather-page.js";
 
-const VERSION = "0.51.3";
+const VERSION = "0.52.0";
 // Two builds come out of this one file (deploy.py): the room screens' full-screen card
 // (overlook-show) and the HACS phone cards (dist/meridian.js, meridian-*). esbuild sets
 // MERIDIAN_BUILD to "show" or "phone"; served as it is, the file registers everything.
@@ -152,6 +152,65 @@ const loadFonts = (hass) => {
 const fireHaptic = (type = "light") => {
   window.dispatchEvent(new CustomEvent("haptic", { detail: type, bubbles: true, composed: true }));
 };
+
+// One looping sound for the `sound` pills, kept outside the cards so changing page doesn't stop it.
+// It is a plain <audio> element because iOS suspends Web Audio when the phone locks. It starts from
+// the URL, inside the tap, then swaps to a downloaded copy so a night of looping costs one download.
+class PillSound extends EventTarget {
+  playing(x) { return this.src === x.sound && !this._el.paused; }
+
+  toggle(x, url) {
+    const was = this.playing(x);
+    this.stop();
+    if (was) return;
+    try { if (navigator.audioSession) navigator.audioSession.type = "playback"; } catch (_) { /* older iOS */ }
+    const el = this._el = new Audio(), run = this._run = {};
+    this.src = x.sound;
+    el.loop = true;
+    // a call or the lock screen can pause it: the pill shows what is really playing
+    for (const t of ["play", "pause"]) el.addEventListener(t, () => this._changed());
+    if (navigator.mediaSession) {
+      if (window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: x.name, artist: "Home Assistant" });
+      navigator.mediaSession.setActionHandler("play", () => el.play().catch(() => {}));
+      navigator.mediaSession.setActionHandler("pause", () => el.pause());
+    }
+    el.src = url;
+    // the swap waits for the first play to settle: changing src under it would cancel it
+    el.play().then(() => this._keep(el, url, run)).catch(() => { if (this._run === run) this.stop(); });
+  }
+
+  async _keep(el, url, run) {
+    let blob;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return;
+      blob = await res.blob();
+    } catch (_) { return; }   // no copy: it goes on looping from the URL
+    if (this._run !== run || el.paused) return;
+    const at = el.currentTime;
+    this._blob = URL.createObjectURL(blob);
+    try {
+      el.src = this._blob;
+      el.currentTime = at;
+      await el.play();
+    } catch (_) {
+      if (this._run !== run) return;
+      el.src = url;
+      el.play().catch(() => { if (this._run === run) this.stop(); });
+    }
+  }
+
+  stop() {
+    this._run = this.src = null;
+    if (this._el) { this._el.pause(); this._el.removeAttribute("src"); this._el.load(); }
+    if (this._blob) { URL.revokeObjectURL(this._blob); this._blob = null; }
+    if (navigator.mediaSession) navigator.mediaSession.metadata = null;
+    this._changed();
+  }
+
+  _changed() { this.dispatchEvent(new Event("change")); }
+}
+const pillSound = new PillSound();
 
 // The washing machine, wherever it shows (bubble, status pill): one built-in pop-up.
 // Entities default to the house's own; a card's `washer:` option overrides any of them.
@@ -1293,6 +1352,7 @@ class OverlookShow extends LitElement {
   // People are always shown; the rest appear only while their entity is in `when` (default "on").
   _status() {
     const pills = (this._config.status || []).map((x) => {
+      if (x.sound) return nothing;   // drawn after the readings, below
       if (x.weather) return wxPill(this, x);   // always shown: temperature and condition, or the warning
       const e = this._st(x.entity);
       if (!e) return nothing;
@@ -1344,7 +1404,14 @@ class OverlookShow extends LitElement {
         <button class="tab st count" style="--pill:${pillColor(x)}" @click=${() => this._open(x.entity)}>
           <ha-icon icon=${x.icon || e.attributes.icon}></ha-icon><span>${text}</span><small>${x.name}</small></button>`;
     });
-    return html`<div class="status">${pills}${air}${counts}</div>`;
+    // `sound` pills play a file on the device showing the dashboard, not on a speaker in the house
+    const sounds = (this._config.status || []).filter((x) => x.sound).map((x) => {
+      const on = pillSound.playing(x);
+      return html`
+        <button class="tab st sound ${on ? "accent" : ""}" aria-pressed=${on ? "true" : "false"} @click=${() => pillSound.toggle(x, this._u(x.sound))}>
+          <ha-icon icon=${on ? "mdi:stop" : x.icon || "mdi:volume-high"}></ha-icon><span>${x.name}</span></button>`;
+    });
+    return html`<div class="status">${pills}${air}${sounds}${counts}</div>`;
   }
 
   // tap does onTap, a still 500ms hold does onHold (see _lightTile for why it's this careful)
@@ -5173,6 +5240,17 @@ class OverlookStatus extends OverlookPiece {
   static getStubConfig() { return { status: [], status_air: [] }; }
 
   getGridOptions() { return { columns: "full", rows: "auto" }; }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this._soundChanged = () => this.requestUpdate("_config");
+    pillSound.addEventListener("change", this._soundChanged);
+  }
+
+  disconnectedCallback() {
+    pillSound.removeEventListener("change", this._soundChanged);
+    super.disconnectedCallback();
+  }
 
   render() {
     if (!this.hass || !this._config) return nothing;

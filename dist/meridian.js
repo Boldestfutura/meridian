@@ -6415,7 +6415,7 @@ var MeridianWeather = class extends dt {
 };
 
 // www/overlook-show.js
-var VERSION = "0.51.3";
+var VERSION = "0.52.0";
 var BUILD = false ? "all" : "phone";
 var ALIASES = typeof MERIDIAN_ALIASES === "undefined" ? true : MERIDIAN_ALIASES;
 var define = (tag, cls) => {
@@ -6597,6 +6597,76 @@ var loadFonts = (hass) => {
 var fireHaptic = (type = "light") => {
   window.dispatchEvent(new CustomEvent("haptic", { detail: type, bubbles: true, composed: true }));
 };
+var PillSound = class extends EventTarget {
+  playing(x3) {
+    return this.src === x3.sound && !this._el.paused;
+  }
+  toggle(x3, url) {
+    const was = this.playing(x3);
+    this.stop();
+    if (was) return;
+    try {
+      if (navigator.audioSession) navigator.audioSession.type = "playback";
+    } catch (_2) {
+    }
+    const el = this._el = new Audio(), run = this._run = {};
+    this.src = x3.sound;
+    el.loop = true;
+    for (const t3 of ["play", "pause"]) el.addEventListener(t3, () => this._changed());
+    if (navigator.mediaSession) {
+      if (window.MediaMetadata) navigator.mediaSession.metadata = new MediaMetadata({ title: x3.name, artist: "Home Assistant" });
+      navigator.mediaSession.setActionHandler("play", () => el.play().catch(() => {
+      }));
+      navigator.mediaSession.setActionHandler("pause", () => el.pause());
+    }
+    el.src = url;
+    el.play().then(() => this._keep(el, url, run)).catch(() => {
+      if (this._run === run) this.stop();
+    });
+  }
+  async _keep(el, url, run) {
+    let blob;
+    try {
+      const res = await fetch(url);
+      if (!res.ok) return;
+      blob = await res.blob();
+    } catch (_2) {
+      return;
+    }
+    if (this._run !== run || el.paused) return;
+    const at2 = el.currentTime;
+    this._blob = URL.createObjectURL(blob);
+    try {
+      el.src = this._blob;
+      el.currentTime = at2;
+      await el.play();
+    } catch (_2) {
+      if (this._run !== run) return;
+      el.src = url;
+      el.play().catch(() => {
+        if (this._run === run) this.stop();
+      });
+    }
+  }
+  stop() {
+    this._run = this.src = null;
+    if (this._el) {
+      this._el.pause();
+      this._el.removeAttribute("src");
+      this._el.load();
+    }
+    if (this._blob) {
+      URL.revokeObjectURL(this._blob);
+      this._blob = null;
+    }
+    if (navigator.mediaSession) navigator.mediaSession.metadata = null;
+    this._changed();
+  }
+  _changed() {
+    this.dispatchEvent(new Event("change"));
+  }
+};
+var pillSound = new PillSound();
 var WASHER = {
   entity: "input_select.washing_machine",
   started: "input_datetime.washing_machine_started",
@@ -7881,6 +7951,7 @@ var OverlookShow = class extends dt {
   // People are always shown; the rest appear only while their entity is in `when` (default "on").
   _status() {
     const pills = (this._config.status || []).map((x3) => {
+      if (x3.sound) return J;
       if (x3.weather) return wxPill(this, x3);
       const e2 = this._st(x3.entity);
       if (!e2) return J;
@@ -7927,7 +7998,13 @@ var OverlookShow = class extends dt {
         <button class="tab st count" style="--pill:${pillColor(x3)}" @click=${() => this._open(x3.entity)}>
           <ha-icon icon=${x3.icon || e2.attributes.icon}></ha-icon><span>${text}</span><small>${x3.name}</small></button>`;
     });
-    return Z`<div class="status">${pills}${air}${counts}</div>`;
+    const sounds = (this._config.status || []).filter((x3) => x3.sound).map((x3) => {
+      const on = pillSound.playing(x3);
+      return Z`
+        <button class="tab st sound ${on ? "accent" : ""}" aria-pressed=${on ? "true" : "false"} @click=${() => pillSound.toggle(x3, this._u(x3.sound))}>
+          <ha-icon icon=${on ? "mdi:stop" : x3.icon || "mdi:volume-high"}></ha-icon><span>${x3.name}</span></button>`;
+    });
+    return Z`<div class="status">${pills}${air}${sounds}${counts}</div>`;
   }
   // tap does onTap, a still 500ms hold does onHold (see _lightTile for why it's this careful)
   _tapHold(key, onTap, onHold) {
@@ -11900,6 +11977,15 @@ var OverlookStatus = class extends OverlookPiece {
   }
   getGridOptions() {
     return { columns: "full", rows: "auto" };
+  }
+  connectedCallback() {
+    super.connectedCallback();
+    this._soundChanged = () => this.requestUpdate("_config");
+    pillSound.addEventListener("change", this._soundChanged);
+  }
+  disconnectedCallback() {
+    pillSound.removeEventListener("change", this._soundChanged);
+    super.disconnectedCallback();
   }
   render() {
     if (!this.hass || !this._config) return J;
